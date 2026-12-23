@@ -15,7 +15,9 @@ targets:
         type: file
       - path: Support/words.json
         type: file
-      - path: Support/Siji.icns
+      - path: Support/icon-light.png
+        type: file
+      - path: Support/icon-dark.png
         type: file
     settings:
       base:

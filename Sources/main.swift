@@ -65,6 +65,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         model.onStateChange = { [weak self] in self?.refreshMenuBar() }
         model.onUpdateInstalled = { [weak self] in self?.finishAutoUpdate() }
         refreshMenuBar()
+        applyAppearanceIcon()
+        DistributedNotificationCenter.default.addObserver(
+            forName: Notification.Name("AppleInterfaceThemeChangedNotification"), object: nil, queue: .main
+        ) { [weak self] _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self?.applyAppearanceIcon() }
+        }
 
         // 不再每 30 秒空转：只在下一次「菜单栏文字真会变」的时刻醒一次
         scheduleMenuBarRefresh()
@@ -206,6 +212,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     /// 自检：菜单栏上现在到底是什么样子
+    // 浅色/深色两套 App 图标：随系统外观切换运行时图标（Dock、检查更新弹窗都用它）
+    func applyAppearanceIcon() {
+        let dark = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        let name = dark ? "icon-dark" : "icon-light"
+        guard let url = Bundle.main.url(forResource: name, withExtension: "png"),
+              let image = NSImage(contentsOf: url) else { return }
+        NSApp.applicationIconImage = image
+    }
+
     func dumpBar() {
         let button = statusItem.button
         print("status-title: 「\(button?.title ?? "")」 width=\(Int(button?.frame.width ?? 0)) visible=\(statusItem.isVisible) hasImage=\(button?.image != nil)")
@@ -784,6 +799,25 @@ MainActor.assumeIsolated {
 
     if CommandLine.arguments.contains("--menubar-title") {
         print("menubar-title: 「\(delegate.model.menuBarTitle())」")
+        exit(0)
+    }
+
+    if let index = CommandLine.arguments.firstIndex(of: "--appicon-probe"), index + 1 < CommandLine.arguments.count {
+        let apName: NSAppearance.Name = CommandLine.arguments[index + 1] == "dark" ? .darkAqua : .aqua
+        NSApp.appearance = NSAppearance(named: apName)
+        NSAppearance.current = NSAppearance(named: apName)
+        delegate.applyAppearanceIcon()
+        let img = NSApp.applicationIconImage ?? NSImage()
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 256, pixelsHigh: 256,
+                                   bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                   colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        img.draw(in: NSRect(x: 0, y: 0, width: 256, height: 256))
+        NSGraphicsContext.restoreGraphicsState()
+        let out = NSTemporaryDirectory() + "appicon-\(CommandLine.arguments[index + 1]).png"
+        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: out))
+        print("appicon: \(out)")
         exit(0)
     }
 
