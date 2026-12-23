@@ -1,0 +1,48 @@
+name: Siji
+options:
+  bundleIdPrefix: com.iwinkers
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+targets:
+  Siji:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources
+      - path: Shared
+      - path: Support/Assets.car
+        type: file
+      - path: Support/words.json
+        type: file
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.iwinkers.siji
+        PRODUCT_NAME: 四季
+        INFOPLIST_FILE: Support/App-Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        ENABLE_HARDENED_RUNTIME: YES
+        SWIFT_VERSION: "5.0"
+        OTHER_LDFLAGS: -framework WidgetKit -framework WebKit -framework AVFoundation
+    dependencies:
+      - target: SijiWidget
+        embed: true
+  SijiWidget:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: Widget
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.iwinkers.siji.widget
+        PRODUCT_NAME: SijiWidget
+        INFOPLIST_FILE: Support/Widget-Info.plist
+        MACOSX_DEPLOYMENT_TARGET: "14.0"
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        ENABLE_HARDENED_RUNTIME: YES
+        SWIFT_VERSION: "5.0"
