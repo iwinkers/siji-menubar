@@ -540,7 +540,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     /// 覆盖安装后进程还在跑旧代码：提示重启，而不是谎报「已是最新」
     private func offerRestart(installed: String, running: String) {
         let alert = NSAlert()
-        alert.messageText = "节气"
+        alert.messageText = "四季"
         alert.informativeText = "已安装 \(installed)，当前运行的还是 \(running)。重启后生效。"
         alert.addButton(withTitle: "立即重启")
         alert.addButton(withTitle: "稍后")
@@ -557,7 +557,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     private func inform(_ text: String) {
         let alert = NSAlert()
-        alert.messageText = "节气"
+        alert.messageText = "四季"
         alert.informativeText = text
         alert.addButton(withTitle: "好")
         NSApp.activate(ignoringOtherApps: true)
