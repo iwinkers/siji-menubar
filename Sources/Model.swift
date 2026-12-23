@@ -113,12 +113,8 @@ final class DownloadDelegate: NSObject, URLSessionDownloadDelegate {
 final class AppModel: ObservableObject {
     @Published var now: Date = Date()
     @Published var selectedIndex: Int?
-    @Published var style: MenuBarStyle {
-        didSet {
-            UserDefaults.standard.set(style.rawValue, forKey: "menuBarStyle")
-            onStateChange?()
-        }
-    }
+    /// 菜单栏显示什么、按什么顺序显示（可多选，至少留一项）
+    @Published private(set) var barItems: [MenuBarStyle] = [.name]
     @Published var launchAtLogin: Bool {
         didSet { LaunchAtLogin.set(launchAtLogin) }
     }
@@ -197,8 +193,14 @@ final class AppModel: ObservableObject {
     private var ticker: Timer?
 
     init() {
-        let saved = UserDefaults.standard.string(forKey: "menuBarStyle") ?? MenuBarStyle.name.rawValue
-        style = MenuBarStyle(rawValue: saved) ?? .name
+        if let raws = UserDefaults.standard.array(forKey: "menuBarItems") as? [String] {
+            let items = raws.compactMap { MenuBarStyle(rawValue: $0) }
+            if !items.isEmpty { barItems = items }
+        } else if let legacy = UserDefaults.standard.string(forKey: "menuBarStyle"),
+                  let one = MenuBarStyle(rawValue: legacy) {
+            // 旧版单选设置迁移成一条
+            barItems = [one]
+        }
         launchAtLogin = LaunchAtLogin.isEnabled
         if let saved = UserDefaults.standard.object(forKey: "glassVeil") as? Double {
             glassVeil = min(max(saved, 0), GlassLevel.maxVeil)
@@ -724,15 +726,47 @@ final class AppModel: ObservableObject {
     var wordTitleProvider: (() -> String)?
     var idiomTitleProvider: (() -> String)?
 
-    func menuBarTitle() -> String {
-        switch style {
+    private func text(for item: MenuBarStyle) -> String {
+        switch item {
         case .name:
             return snapshot?.current.info.name ?? ""
         case .word:
-            return wordTitleProvider?() ?? (snapshot?.current.info.name ?? "")
+            return wordTitleProvider?() ?? ""
         case .idiom:
-            return idiomTitleProvider?() ?? (snapshot?.current.info.name ?? "")
+            return idiomTitleProvider?() ?? ""
         }
+    }
+
+    /// 多选时按顺序拼起来，例如「冬至 abandon」
+    func menuBarTitle() -> String {
+        barItems.map { text(for: $0) }.filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
+    /// 勾选 / 取消（至少保留一项）
+    func toggleBarItem(_ item: MenuBarStyle) {
+        var items = barItems
+        if let index = items.firstIndex(of: item) {
+            guard items.count > 1 else { return }
+            items.remove(at: index)
+        } else {
+            items.append(item)
+        }
+        setBarItems(items)
+    }
+
+    /// 和下一项交换位置（右键菜单里「交换顺序」用这个）
+    func moveBarItemDown(_ index: Int) {
+        guard index >= 0, index + 1 < barItems.count else { return }
+        var items = barItems
+        items.swapAt(index, index + 1)
+        setBarItems(items)
+    }
+
+    func setBarItems(_ items: [MenuBarStyle]) {
+        guard !items.isEmpty else { return }
+        barItems = items
+        UserDefaults.standard.set(items.map(\.rawValue), forKey: "menuBarItems")
+        onStateChange?()
     }
 }
 
