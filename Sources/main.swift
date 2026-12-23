@@ -822,6 +822,31 @@ MainActor.assumeIsolated {
         exit(0)
     }
 
+    if let index = CommandLine.arguments.firstIndex(of: "--render-moon"), index + 1 < CommandLine.arguments.count {
+        let out = CommandLine.arguments[index + 1]
+        let angles: [Double] = [0, 45, 90, 135, 180, 225, 270, 315]
+        let view = HStack(spacing: 6) {
+            ForEach(angles, id: \.self) { angle in
+                VStack(spacing: 4) {
+                    MoonPhaseView(angle: angle).frame(width: 64, height: 64)
+                    Text("\(Int(angle))°").font(.system(size: 9)).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(12)
+        .background(Color(nsColor: .windowBackgroundColor))
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 2
+        if let img = renderer.nsImage,
+           let tiff = img.tiffRepresentation,
+           let rep = NSBitmapImageRep(data: tiff),
+           let png = rep.representation(using: .png, properties: [:]) {
+            try? png.write(to: URL(fileURLWithPath: out))
+            print("moon strip -> \(out)")
+        }
+        exit(0)
+    }
+
     if CommandLine.arguments.contains("--appicon-now") {
         let dark = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         let img = delegate.appearanceIcon() ?? NSImage()

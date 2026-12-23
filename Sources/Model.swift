@@ -96,6 +96,16 @@ final class DownloadDelegate: NSObject, URLSessionDownloadDelegate {
 @MainActor
 final class AppModel: ObservableObject {
     @Published var now: Date = Date()
+
+    /// 当天的日月数据（日出日落、月出月落、月相），按天缓存
+    private var skyCache: (day: Date, sky: SkyToday)?
+    var sky: SkyToday {
+        let day = Calendar.current.startOfDay(for: now)
+        if let cache = skyCache, cache.day == day { return cache.sky }
+        let value = Sky.today(now)
+        skyCache = (day, value)
+        return value
+    }
     @Published var selectedIndex: Int?
     @Published var launchAtLogin: Bool {
         didSet { LaunchAtLogin.set(launchAtLogin) }

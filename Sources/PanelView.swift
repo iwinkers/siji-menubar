@@ -33,6 +33,10 @@ struct PanelView: View {
             if let snap = model.snapshot, let focus = model.focused {
                 header(snap: snap, focus: focus)
                 detail(focus: focus)
+                SkyCard(sky: model.sky,
+                        now: model.now,
+                        accent: ink(focus.moment.info.season.accent),
+                        ink: ink)
                 nextCard(next: snap.next)
                 grid(snap: snap)
             } else {
