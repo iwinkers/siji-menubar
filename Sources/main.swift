@@ -195,6 +195,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         togglePopover()
     }
 
+    /// 自检用：把面板直接打开
+    func debugShowPopover() {
+        if !popover.isShown { togglePopover() }
+    }
+
     private func togglePopover() {
         if popover.isShown {
             popover.performClose(nil)
@@ -820,6 +825,27 @@ MainActor.assumeIsolated {
     if CommandLine.arguments.contains("--menubar-title") {
         print("menubar-title: 「\(delegate.model.menuBarTitle())」")
         exit(0)
+    }
+
+    if let index = CommandLine.arguments.firstIndex(of: "--popover-weather"), index + 1 < CommandLine.arguments.count {
+        let which = CommandLine.arguments[index + 1]
+        let module: WeatherModule = which == "moon" ? .moon : .sunMoon
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+            delegate.debugShowPopover()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                print("popover-weather: 面板已开，去跳 \(module.rawValue)")
+                WeatherLink.open(module)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 12) { exit(0) }
+            }
+        }
+    }
+
+    if let index = CommandLine.arguments.firstIndex(of: "--weather"), index + 1 < CommandLine.arguments.count {
+        let which = CommandLine.arguments[index + 1]
+        let module: WeatherModule = which == "moon" ? .moon : .sunMoon
+        print("weather: 跳转到 \(module.rawValue)，辅助功能已授权=\(AXIsProcessTrusted())")
+        WeatherLink.open(module)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { exit(0) }
     }
 
     if let index = CommandLine.arguments.firstIndex(of: "--render-moon"), index + 1 < CommandLine.arguments.count {

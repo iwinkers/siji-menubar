@@ -1,20 +1,28 @@
 import SwiftUI
 
-/// 节气面板里的「今日天象」：上排日出日落，下排月相与月出月落
+/// 节气面板里的「今日天象」：只留两行时间——日出/日落、月出/月落。
+/// 点哪一行就跳到系统「天气」里对应的模块（日出日落 / 月相）。
 struct SkyCard: View {
     var sky: SkyToday
     var now: Date
     var accent: Color
     var ink: (Color) -> Color
 
+    @State private var hovering: WeatherModule?
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            sunBlock
-            Divider().opacity(0.55)
-            moonBlock
+        VStack(spacing: 0) {
+            row(.sunMoon,
+                left: ("sunrise.fill", "日出", sky.sunrise),
+                right: ("sunset.fill", "日落", sky.sunset))
+            Divider()
+                .opacity(0.45)
+                .padding(.horizontal, 10)
+            row(.moon,
+                left: ("moonrise.fill", "月出", sky.moonrise),
+                right: ("moonset.fill", "月落", sky.moonset))
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 11)
+        .padding(.vertical, 3)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 13, style: .continuous)
@@ -22,79 +30,45 @@ struct SkyCard: View {
         )
     }
 
-    // MARK: - 太阳
-
-    private var sunBlock: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 5) {
-                Image(systemName: "sunrise.fill")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(ink(.orange))
-                Text("日出")
-                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.secondary)
-                Spacer(minLength: 0)
+    private func row(_ module: WeatherModule,
+                     left: (String, String, Date?),
+                     right: (String, String, Date?)) -> some View {
+        Button {
+            WeatherLink.open(module)
+        } label: {
+            HStack(spacing: 0) {
+                timeItem(icon: left.0, title: left.1, date: left.2)
+                Spacer(minLength: 8)
+                timeItem(icon: right.0, title: right.1, date: right.2)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
-
-            Text(clock(sky.sunrise))
-                .font(.system(size: 26, weight: .semibold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(.primary)
-
-            SunArc(sky: sky, now: now, accent: ink(.orange))
-                .frame(height: 34)
-
-            HStack(spacing: 5) {
-                Image(systemName: "sunset.fill")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(ink(.orange).opacity(0.85))
-                Text("日落")
-                    .font(.system(size: 10.5, weight: .medium, design: .rounded))
-                    .foregroundStyle(.secondary)
-                Text(clock(sky.sunset))
-                    .font(.system(size: 11.5, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(.primary)
-            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 8)
+            .contentShape(Rectangle())
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(accent.opacity(hovering == module ? 0.12 : 0))
+            )
         }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .onHover { inside in
+            if inside { hovering = module } else if hovering == module { hovering = nil }
+        }
+        .help(module == .sunMoon ? "在「天气」中查看日出日落" : "在「天气」中查看月相与月出月落")
     }
 
-    // MARK: - 月亮
-
-    private var moonBlock: some View {
-        HStack(alignment: .center, spacing: 12) {
-            MoonPhaseView(angle: sky.phaseAngle)
-                .frame(width: 54, height: 54)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(sky.phaseName)
-                    .font(.system(size: 17, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.primary)
-                Text("照亮 \(Int((sky.illumination * 100).rounded()))%")
-                    .font(.system(size: 11, weight: .medium, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer(minLength: 0)
-
-            VStack(alignment: .trailing, spacing: 4) {
-                moonTimeLabel(icon: "moonrise.fill", title: "月升", date: sky.moonrise)
-                moonTimeLabel(icon: "moonset.fill", title: "月落", date: sky.moonset)
-            }
-        }
-    }
-
-    private func moonTimeLabel(icon: String, title: String, date: Date?) -> some View {
-        HStack(spacing: 4) {
+    private func timeItem(icon: String, title: String, date: Date?) -> some View {
+        HStack(spacing: 5) {
             Image(systemName: icon)
-                .font(.system(size: 9.5, weight: .medium))
-                .foregroundStyle(.tertiary)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(ink(.orange).opacity(0.9))
+                .frame(width: 14)
             Text(title)
                 .font(.system(size: 10.5, weight: .medium, design: .rounded))
                 .foregroundStyle(.secondary)
             Text(clock(date))
-                .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                .font(.system(size: 15, weight: .semibold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(.primary)
         }
@@ -105,68 +79,6 @@ struct SkyCard: View {
         let f = DateFormatter()
         f.dateFormat = "HH:mm"
         return f.string(from: date)
-    }
-}
-
-/// 日出到日落的那道弧线，白点标出现在走到哪
-private struct SunArc: View {
-    var sky: SkyToday
-    var now: Date
-    var accent: Color
-
-    var body: some View {
-        GeometryReader { geo in
-            let w = geo.size.width
-            let h = geo.size.height
-            let baseline = h - 1
-            let top = 4.0
-
-            ZStack {
-                // 地平线
-                Path { p in
-                    p.move(to: CGPoint(x: 0, y: baseline))
-                    p.addLine(to: CGPoint(x: w, y: baseline))
-                }
-                .stroke(Color.primary.opacity(0.10), lineWidth: 0.8)
-
-                // 弧
-                Path { p in
-                    p.move(to: CGPoint(x: 0, y: baseline))
-                    p.addQuadCurve(to: CGPoint(x: w, y: baseline),
-                                   control: CGPoint(x: w / 2, y: top - (baseline - top)))
-                }
-                .stroke(Color.primary.opacity(0.16), lineWidth: 1.6)
-
-                // 已走过的部分：把整条弧按进度裁一段，避免刚开始时画出一根竖线
-                Path { p in
-                    p.move(to: CGPoint(x: 0, y: baseline))
-                    p.addQuadCurve(to: CGPoint(x: w, y: baseline),
-                                   control: CGPoint(x: w / 2, y: top - (baseline - top)))
-                }
-                .trimmedPath(from: 0, to: progress)
-                .stroke(accent.opacity(0.7), lineWidth: 1.8)
-
-                Circle()
-                    .fill(.white)
-                    .overlay(Circle().strokeBorder(accent.opacity(0.85), lineWidth: 1.2))
-                    .shadow(color: .black.opacity(0.18), radius: 1.6, y: 0.5)
-                    .frame(width: 8, height: 8)
-                    .position(x: w * progress, y: arcY(at: progress * w, width: w, top: top, baseline: baseline))
-            }
-        }
-    }
-
-    private var progress: Double {
-        guard let rise = sky.sunrise, let set = sky.sunset, set > rise else { return 0 }
-        let p = now.timeIntervalSince(rise) / set.timeIntervalSince(rise)
-        return min(1, max(0, p))
-    }
-
-    /// 二次贝塞尔上对应 x 的 y
-    private func arcY(at x: CGFloat, width: CGFloat, top: Double, baseline: Double) -> Double {
-        let t = width > 0 ? Double(x / width) : 0
-        let p0 = baseline, p1 = top - (baseline - top), p2 = baseline
-        return (1 - t) * (1 - t) * p0 + 2 * (1 - t) * t * p1 + t * t * p2
     }
 }
 
@@ -233,7 +145,6 @@ struct MoonPhaseView: View {
                 ctx.fill(Path(ellipseIn: rect), with: .color(.black.opacity(0.07)))
             }
 
-            // 外圈
             // 球面感：边缘压暗；高光只压在亮面上，别糊到暗面去
             ctx.fill(disc, with: .radialGradient(
                 Gradient(colors: [Color.clear, Color.black.opacity(0.20)]),
