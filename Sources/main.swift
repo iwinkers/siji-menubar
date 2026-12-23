@@ -112,14 +112,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         model.now = reference
         guard let snap = model.snapshot else { return 3600 }
         let remain = snap.next.date.timeIntervalSince(reference)
-        // 单词 / 成语只在跨天时换一条，先把「下一个 0 点」算出来
+        // 节气要等交节，单词和成语要等跨 0 点，取更早的那个
         let cal = Calendar.current
         let tomorrow = cal.startOfDay(for: reference.addingTimeInterval(86_400))
         let midnight = max(1, tomorrow.timeIntervalSince(reference) + 0.5)
-        // 显示节气就等交节，显示单词 / 成语就等跨天，两者都要时取更早的那个
-        var wait = midnight
-        if model.barItems.contains(.name) { wait = min(wait, max(1, remain + 0.5)) }
-        return wait
+        return min(midnight, max(1, remain + 0.5))
     }
 
     private func scheduleMenuBarRefresh() {
@@ -217,32 +214,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     /// 右键菜单的完整结构（拆出来便于 --dump-menu 自检）
     func buildContextMenu() -> NSMenu {
         let menu = NSMenu()
-        // 显示样式
-        let styleItem = NSMenuItem(title: "显示样式", action: nil, keyEquivalent: "")
-        let styleMenu = NSMenu()
-        for option in MenuBarStyle.allCases {
-            let item = NSMenuItem(title: option.label, action: #selector(toggleStyle(_:)), keyEquivalent: "")
-            item.target = self
-            item.representedObject = option.rawValue
-            item.state = model.barItems.contains(option) ? .on : .off
-            styleMenu.addItem(item)
-        }
-        // 多选时才给排序：跟下一项换位置，两三项两下就调好
-        if model.barItems.count > 1 {
-            styleMenu.addItem(.separator())
-            for index in 0..<(model.barItems.count - 1) {
-                let a = model.barItems[index].label
-                let b = model.barItems[index + 1].label
-                let swap = NSMenuItem(title: "交换顺序：\(a) ↔ \(b)",
-                                      action: #selector(swapStyle(_:)), keyEquivalent: "")
-                swap.target = self
-                swap.representedObject = index
-                styleMenu.addItem(swap)
-            }
-        }
-        styleItem.submenu = styleMenu
-        menu.addItem(styleItem)
-
         // 菜单栏大小
         let sizeItem = NSMenuItem(title: "菜单栏大小", action: nil, keyEquivalent: "")
         let sizeMenu = NSMenu()
@@ -497,21 +468,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         item.target = self
         item.isEnabled = enabled
         return item
-    }
-
-    @objc private func toggleStyle(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String,
-              let style = MenuBarStyle(rawValue: raw) else { return }
-        model.toggleBarItem(style)
-        refreshMenuBar()
-        scheduleMenuBarRefresh()
-    }
-
-    @objc private func swapStyle(_ sender: NSMenuItem) {
-        guard let index = sender.representedObject as? Int else { return }
-        model.moveBarItemDown(index)
-        refreshMenuBar()
-        scheduleMenuBarRefresh()
     }
 
     @objc private func biggerFont() {
@@ -848,16 +804,6 @@ MainActor.assumeIsolated {
         print("set-widget-style: \(style.rawValue) -> \(WidgetStyleFile.path)")
         exit(0)
     }
-    if CommandLine.arguments.contains("--swap-check") {
-        delegate.model.setBarItems([.name, .word])
-        print("swap-check 调整前：\(delegate.model.menuBarTitle())")
-        delegate.model.moveBarItemDown(0)
-        print("swap-check 调整后：\(delegate.model.menuBarTitle())")
-        let saved = UserDefaults.standard.array(forKey: "menuBarItems") as? [String] ?? []
-        print("swap-check 已存盘：\(saved)")
-        exit(0)
-    }
-
     if CommandLine.arguments.contains("--dump-bar") {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
             delegate.dumpBar()
@@ -866,14 +812,7 @@ MainActor.assumeIsolated {
     }
 
     if CommandLine.arguments.contains("--menubar-title") {
-        let combos: [[MenuBarStyle]] = [[.name], [.word], [.idiom],
-                                        [.name, .word], [.word, .idiom],
-                                        [.name, .word, .idiom]]
-        for combo in combos {
-            delegate.model.setBarItems(combo)
-            let name = combo.map(\.label).joined(separator: " + ")
-            print("menubar-title: \(name) -> 「\(delegate.model.menuBarTitle())」")
-        }
+        print("menubar-title: 「\(delegate.model.menuBarTitle())」")
         exit(0)
     }
 
