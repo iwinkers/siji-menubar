@@ -139,6 +139,9 @@ final class AppModel: ObservableObject {
     /// 本次查询到的安装包直链（Release 里的 .dmg 附件），没有就是 nil
     private(set) var downloadURL: URL?
 
+    /// 后台预探结果缓存（版本号 + 探测时间），让点「检查更新」能秒回
+    private var cachedRemote: (version: String, at: Date)?
+
     /// 面板玻璃浓度：滑杆值 0…0.6，0 = 纯系统毛玻璃，0.6 = 最磨砂
     @Published var glassVeil: Double {
         didSet {
@@ -218,63 +221,108 @@ final class AppModel: ObservableObject {
         return runningVersion
     }
 
-    /// 向仓库拉一次 build.sh，读出里面的 VERSION 作为线上版本；发现新版再去找 Release 里的安装包
-    func checkForUpdates(completion: ((UpdateStatus, URL?) -> Void)? = nil) {
-        guard updateStatus != .checking else { return }
-        updateStatus = .checking
-        downloadURL = nil
-        var request = URLRequest(url: Self.versionProbe)
-        request.cachePolicy = .reloadIgnoringLocalCacheData
-        request.timeoutInterval = 12
-        URLSession.shared.dataTask(with: request) { [weak self] data, _, _ in
-            var remote: String?
-            if let data, let text = String(data: data, encoding: .utf8),
-               let head = text.range(of: "VERSION=\"") {
-                let rest = text[head.upperBound...]
-                if let end = rest.firstIndex(of: "\"") {
-                    let value = String(rest[..<end]).trimmingCharacters(in: .whitespaces)
-                    remote = value.isEmpty ? nil : value
-                }
-            }
-            // build.sh 的 VERSION 有可能忘记 bump，再对照一次最新 Release 的 tag，取较大者
-            if let tag = Self.latestReleaseTag() {
-                let cleaned = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
-                if let current = remote {
-                    if Self.isNewer(cleaned, than: current) { remote = cleaned }
-                } else {
-                    remote = cleaned
-                }
-            }
-            Task { @MainActor in
-                guard let self else { return }
-                guard let remote else {
-                    self.updateStatus = .failed
-                    completion?(self.updateStatus, nil)
-                    return
-                }
-                guard Self.isNewer(remote, than: self.currentVersion) else {
-                    self.updateStatus = .upToDate
-                    completion?(self.updateStatus, nil)
-                    return
-                }
-                self.updateStatus = .newer(remote)
-                self.resolveDownloadURL { url in
-                    self.downloadURL = url
-                    completion?(.newer(remote), url)
-                }
-            }
+    /// 并发探测线上版本：build.sh 里的 VERSION 与 Release 的 tag 同时拉，取较大者
+    private func probeRemoteVersion(timeout: TimeInterval = 8, _ done: @escaping (String?) -> Void) {
+        let lock = NSLock()
+        var buildVersion: String?
+        var tagVersion: String?
+        let group = DispatchGroup()
+
+        func store(_ body: (inout String?, inout String?) -> Void) {
+            lock.lock()
+            body(&buildVersion, &tagVersion)
+            lock.unlock()
+        }
+
+        var req = URLRequest(url: Self.versionProbe)
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        req.timeoutInterval = timeout
+        group.enter()
+        URLSession.shared.dataTask(with: req) { data, _, _ in
+            defer { group.leave() }
+            guard let data, let text = String(data: data, encoding: .utf8),
+                  let head = text.range(of: "VERSION=\"") else { return }
+            let rest = text[head.upperBound...]
+            guard let end = rest.firstIndex(of: "\"") else { return }
+            let value = String(rest[..<end]).trimmingCharacters(in: .whitespaces)
+            if !value.isEmpty { store { b, _ in b = value } }
         }.resume()
+
+        var rel = URLRequest(url: Self.releaseAPI)
+        rel.cachePolicy = .reloadIgnoringLocalCacheData
+        rel.timeoutInterval = timeout
+        rel.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        group.enter()
+        URLSession.shared.dataTask(with: rel) { data, _, _ in
+            defer { group.leave() }
+            guard let data,
+                  let obj = try? JSONSerialization.jsonObject(with: data),
+                  let json = obj as? [String: Any],
+                  let tag = json["tag_name"] as? String, !tag.isEmpty else { return }
+            let cleaned = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
+            store { _, t in t = cleaned }
+        }.resume()
+
+        group.notify(queue: .global()) {
+            lock.lock()
+            let build = buildVersion
+            let tag = tagVersion
+            lock.unlock()
+            var remote = build ?? tag
+            if let build, let tag, Self.isNewer(tag, than: build) { remote = tag }
+            done(remote)
+        }
     }
 
-    /// 最新 Release 的 tag（去掉 v 前缀由调用方处理），用作版本探测兜底
-    nonisolated private static func latestReleaseTag() -> String? {
-        guard let data = try? Data(contentsOf: releaseAPI, options: .uncached) else { return nil }
-        if let obj = try? JSONSerialization.jsonObject(with: data),
-           let json = obj as? [String: Any],
-           let tag = json["tag_name"] as? String, !tag.isEmpty {
-            return tag
+    /// 后台悄悄探一次，把结果缓存下来，点「检查更新」时就能立刻出结果
+    func warmCheckForUpdates() {
+        guard updateStatus != .checking else { return }
+        probeRemoteVersion(timeout: 8) { [weak self] remote in
+            Task { @MainActor in
+                guard let self, let remote else { return }
+                self.cachedRemote = (remote, Date())
+            }
         }
-        return nil
+    }
+
+    func checkForUpdates(completion: ((UpdateStatus, URL?) -> Void)? = nil) {
+        guard updateStatus != .checking else { return }
+
+        // 5 分钟内探过就直接用缓存出结果，同时后台补一次
+        if let cache = cachedRemote, Date().timeIntervalSince(cache.at) < 300 {
+            warmCheckForUpdates()
+            finishCheck(remote: cache.version, completion: completion)
+            return
+        }
+
+        updateStatus = .checking
+        downloadURL = nil
+        probeRemoteVersion { [weak self] remote in
+            Task { @MainActor in
+                guard let self else { return }
+                if let remote { self.cachedRemote = (remote, Date()) }
+                self.finishCheck(remote: remote, completion: completion)
+            }
+        }
+    }
+
+    private func finishCheck(remote: String?, completion: ((UpdateStatus, URL?) -> Void)?) {
+        guard let remote else {
+            updateStatus = .failed
+            completion?(updateStatus, nil)
+            return
+        }
+        guard Self.isNewer(remote, than: currentVersion) else {
+            updateStatus = .upToDate
+            completion?(updateStatus, nil)
+            return
+        }
+        // 只在新版本时才去拿安装包直链，失败也不影响「有新版本」的结论
+        updateStatus = .newer(remote)
+        resolveDownloadURL { url in
+            self.downloadURL = url
+            completion?(.newer(remote), url)
+        }
     }
 
     /// 从最新 Release 里挑下载地址：说明里的「镜像：<url>」优先，
@@ -315,7 +363,7 @@ final class AppModel: ObservableObject {
     private static func mirrorURL(in body: String) -> URL? {
         for raw in body.split(separator: "\n") {
             let line = raw.trimmingCharacters(in: .whitespaces)
-            guard line.hasPrefix("镜像") || line.hasPrefix("MIRROR") else { continue }
+            guard line.contains("镜像") || line.uppercased().contains("MIRROR") else { continue }
             guard let start = line.range(of: "https://") else { continue }
             let link = line[start.lowerBound...]
                 .trimmingCharacters(in: CharacterSet(charactersIn: " >)）】"))

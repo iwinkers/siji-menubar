@@ -80,6 +80,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         // 不再每 30 秒空转：只在下一次「菜单栏文字真会变」的时刻醒一次
         scheduleMenuBarRefresh()
 
+        // 启动就把线上版本悄悄探好，之后点「检查更新」是秒回
+        model.warmCheckForUpdates()
+
         // 睡眠期间定时器不走，唤醒后立刻补一次，别让菜单栏停在旧文字上
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
@@ -203,6 +206,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         popover.contentViewController = host
         model.now = Date()
         model.selectedIndex = nil
+        if !popover.isShown { model.warmCheckForUpdates() }
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         NSApp.activate(ignoringOtherApps: true)
     }
