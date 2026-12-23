@@ -66,10 +66,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         model.onUpdateInstalled = { [weak self] in self?.finishAutoUpdate() }
         refreshMenuBar()
         applyAppearanceIcon()
+        // 启动早期 NSApp 外观可能还没就绪，1.5s 后再对一次
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.applyAppearanceIcon() }
         DistributedNotificationCenter.default.addObserver(
             forName: Notification.Name("AppleInterfaceThemeChangedNotification"), object: nil, queue: .main
         ) { [weak self] _ in
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self?.applyAppearanceIcon() }
+        }
+        appearanceObservation = NSApp.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
+            DispatchQueue.main.async { self?.applyAppearanceIcon() }
         }
 
         // 不再每 30 秒空转：只在下一次「菜单栏文字真会变」的时刻醒一次
@@ -213,12 +218,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     /// 自检：菜单栏上现在到底是什么样子
     // 浅色/深色两套 App 图标：随系统外观切换运行时图标（Dock、检查更新弹窗都用它）
+    private var appearanceObservation: NSKeyValueObservation?
+
     func applyAppearanceIcon() {
-        let dark = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        let name = dark ? "icon-dark" : "icon-light"
-        guard let url = Bundle.main.url(forResource: name, withExtension: "png"),
-              let image = NSImage(contentsOf: url) else { return }
+        guard let image = appearanceIcon() else { return }
         NSApp.applicationIconImage = image
+    }
+
+    /// 当前系统外观对应的 App 图标（深色模式用深灰底那版）
+    func appearanceIcon() -> NSImage? {
+        let dark = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            || UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark"
+        let name = dark ? "icon-dark" : "icon-light"
+        if let url = Bundle.main.url(forResource: name, withExtension: "png"),
+           let image = NSImage(contentsOf: url) { return image }
+        return NSApp.applicationIconImage
     }
 
     func dumpBar() {
@@ -555,6 +569,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     /// 覆盖安装后进程还在跑旧代码：提示重启，而不是谎报「已是最新」
     private func offerRestart(installed: String, running: String) {
         let alert = NSAlert()
+        if let icon = appearanceIcon() { alert.icon = icon }
         alert.messageText = "四季"
         alert.informativeText = "已安装 \(installed)，当前运行的还是 \(running)。重启后生效。"
         alert.addButton(withTitle: "立即重启")
@@ -572,6 +587,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     private func inform(_ text: String) {
         let alert = NSAlert()
+        if let icon = appearanceIcon() { alert.icon = icon }
         alert.messageText = "四季"
         alert.informativeText = text
         alert.addButton(withTitle: "好")
@@ -799,6 +815,22 @@ MainActor.assumeIsolated {
 
     if CommandLine.arguments.contains("--menubar-title") {
         print("menubar-title: 「\(delegate.model.menuBarTitle())」")
+        exit(0)
+    }
+
+    if CommandLine.arguments.contains("--appicon-now") {
+        let dark = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        let img = delegate.appearanceIcon() ?? NSImage()
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 256, pixelsHigh: 256,
+                                   bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                   colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        img.draw(in: NSRect(x: 0, y: 0, width: 256, height: 256))
+        NSGraphicsContext.restoreGraphicsState()
+        let out = NSTemporaryDirectory() + "appicon-now.png"
+        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: out))
+        print("appearance:", dark ? "dark" : "light", "->", out)
         exit(0)
     }
 
