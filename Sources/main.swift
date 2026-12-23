@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import WidgetKit
+import Combine
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
@@ -15,8 +16,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var shownMenu: NSMenu?
     /// 液态玻璃滑杆右侧的百分比文字
     private weak var glassPercentLabel: NSTextField?
+    private var wordObservers = Set<AnyCancellable>()
     let model = AppModel()
     let words = WordsModel()
+
+    override init() {
+        super.init()
+        wireWords()
+    }
+
+    /// 菜单栏「四级单词 / 每日成语」两种显示样式：文案跟着单词模型走
+    private func wireWords() {
+        model.wordTitleProvider = { [weak self] in self?.words.currentWord.w ?? "" }
+        model.idiomTitleProvider = { [weak self] in self?.words.idiom?.w ?? "" }
+        words.objectWillChange
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                // 别在 SwiftUI/AttributeGraph 的更新里改状态栏，推到下一轮 runloop
+                DispatchQueue.main.async { self?.refreshMenuBar() }
+            }
+            .store(in: &wordObservers)
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // 单实例：开机自启或手动重复打开时，launchd 可能再拉一份，这里让后来的直接退出
@@ -67,6 +87,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         // 单词：启动后台静默同步一次（当天没同步过才动）
         words.syncIfNeededAtLaunch()
 
+        wireWords()
+
         // 每次启动写一份最新的两周快照给小组件
         CalendarBridge.shared.start()
 
@@ -91,12 +113,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         guard let snap = model.snapshot else { return 3600 }
         let remain = snap.next.date.timeIntervalSince(reference)
         switch model.style {
-        case .icon, .name:
+        case .name:
             return max(1, remain + 0.5)
-        case .countdown:
-            let period: Double = remain >= 86400 ? 86400 : (remain >= 3600 ? 3600 : 60)
-            let rest = remain.truncatingRemainder(dividingBy: period)
-            return max(0.5, rest + 0.05)
+        case .word, .idiom:
+            // 单词 / 成语只在跨天时换一条：睡到下一个 0 点后再重画
+            let cal = Calendar.current
+            let tomorrow = cal.startOfDay(for: reference.addingTimeInterval(86_400))
+            return max(1, tomorrow.timeIntervalSince(reference) + 0.5)
         }
     }
 
@@ -184,6 +207,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         shownMenu = menu
         statusItem.button?.performClick(nil)
         statusItem.menu = nil
+    }
+
+    /// 自检：菜单栏上现在到底是什么样子
+    func dumpBar() {
+        let button = statusItem.button
+        print("status-title: 「\(button?.title ?? "")」 width=\(Int(button?.frame.width ?? 0)) visible=\(statusItem.isVisible) hasImage=\(button?.image != nil)")
     }
 
     /// 右键菜单的完整结构（拆出来便于 --dump-menu 自检）
@@ -797,6 +826,21 @@ MainActor.assumeIsolated {
         print("set-widget-style: \(style.rawValue) -> \(WidgetStyleFile.path)")
         exit(0)
     }
+    if CommandLine.arguments.contains("--dump-bar") {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
+            delegate.dumpBar()
+            exit(0)
+        }
+    }
+
+    if CommandLine.arguments.contains("--menubar-title") {
+        for option in MenuBarStyle.allCases {
+            delegate.model.style = option
+            print("menubar-title: \(option.label) -> 「\(delegate.model.menuBarTitle())」")
+        }
+        exit(0)
+    }
+
     if CommandLine.arguments.contains("--dump-menu") {
         delegate.dumpContextMenu()
         exit(0)

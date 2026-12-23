@@ -3,16 +3,16 @@ import SwiftUI
 
 enum MenuBarStyle: String, CaseIterable, Identifiable {
     case name
-    case countdown
-    case icon
+    case word
+    case idiom
 
     var id: String { rawValue }
 
     var label: String {
         switch self {
         case .name: return "节气"
-        case .countdown: return "倒计时"
-        case .icon: return "图标"
+        case .word: return "四级单词"
+        case .idiom: return "每日成语"
         }
     }
 }
@@ -720,15 +720,18 @@ final class AppModel: ObservableObject {
         return max(0.5, next.timeIntervalSince(reference) + 0.2)
     }
 
+    /// 菜单栏文字要显示今天的单词 / 成语时，从这里取文案（由 AppDelegate 接到合并后的单词模型上）
+    var wordTitleProvider: (() -> String)?
+    var idiomTitleProvider: (() -> String)?
+
     func menuBarTitle() -> String {
-        guard style != .icon, let snap = snapshot else { return "" }
         switch style {
         case .name:
-            return snap.current.info.name
-        case .countdown:
-            return "\(snap.current.info.name) \(Fmt.shortCountdown(snap.next.date.timeIntervalSince(now)))"
-        case .icon:
-            return ""
+            return snapshot?.current.info.name ?? ""
+        case .word:
+            return wordTitleProvider?() ?? (snapshot?.current.info.name ?? "")
+        case .idiom:
+            return idiomTitleProvider?() ?? (snapshot?.current.info.name ?? "")
         }
     }
 }
