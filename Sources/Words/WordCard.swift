@@ -132,7 +132,9 @@ final class CardController: NSViewController {
     var onNext: (() -> Void)?
     var onOpen: (() -> Void)?
 
-    private let width: CGFloat = 384
+    /// 嵌进「四季」面板时不再自带玻璃底板（面板本身已经是系统毛玻璃，套两层框很难看）
+    var embedded = false
+    var width: CGFloat = 384
     private var glassViewRef: Any?
     private var infoStack: NSStackView!
     private var mainStack: NSStackView!
@@ -150,7 +152,10 @@ final class CardController: NSViewController {
         root.translatesAutoresizingMaskIntoConstraints = false
 
         let glassHost: NSView
-        if #available(macOS 26.0, *) {
+        if embedded {
+            // 直接铺在面板上，不画自己的圆角/边框
+            glassHost = root
+        } else if #available(macOS 26.0, *) {
             let glass = NSGlassEffectView()
             glass.style = .clear
             glass.cornerRadius = 22
@@ -341,11 +346,12 @@ final class CardController: NSViewController {
         buttonRow.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
 
         root.addSubview(stack)
+        let inset: CGFloat = embedded ? 0 : 18
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 18),
-            stack.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -18),
-            stack.topAnchor.constraint(equalTo: root.topAnchor, constant: 16),
-            stack.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -14),
+            stack.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: inset),
+            stack.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -inset),
+            stack.topAnchor.constraint(equalTo: root.topAnchor, constant: embedded ? 0 : 16),
+            stack.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: embedded ? 0 : -14),
             root.widthAnchor.constraint(equalToConstant: width)
         ])
 
