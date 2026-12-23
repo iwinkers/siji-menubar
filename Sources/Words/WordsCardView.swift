@@ -41,26 +41,9 @@ struct WordsPanelView: View {
                     .padding(.top, 11)
             }
 
-            Spacer(minLength: 10)
-
-            HStack(spacing: 8) {
-                Text(words.status)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                Spacer(minLength: 0)
-                if words.busy { ProgressView().controlSize(.small) }
-                Button(words.isSyncedToday ? "重新同步" : "同步今日") {
-                    words.sync(interactive: true)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .disabled(words.busy)
-            }
-            .padding(.top, 10)
+            Spacer(minLength: 0)
         }
-        .frame(minHeight: 410, alignment: .top)
+        .frame(minHeight: 360, alignment: .top)
         .padding(.horizontal, 16)
         .padding(.top, 12)
         .padding(.bottom, 12)
