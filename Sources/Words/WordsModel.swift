@@ -102,13 +102,21 @@ final class WordsModel: ObservableObject {
         if let url = URL(string: siteURLString) { NSWorkspace.shared.open(url) }
     }
 
+    private var syncGeneration = 0
+
     func sync(interactive: Bool) {
-        guard !busy else { return }
+        // 手动登录优先：后台静默同步在跑时也照样让它让位
+        if busy {
+            guard interactive else { return }
+            SyncManager.shared.cancelRunning()
+        }
+        syncGeneration += 1
+        let generation = syncGeneration
         busy = true
         if interactive { status = "等待登录…" } else if !isSyncedToday { status = "同步中…" }
         SyncManager.shared.start(interactive: interactive) { [weak self] result in
             Task { @MainActor in
-                guard let self else { return }
+                guard let self, generation == self.syncGeneration else { return }
                 self.busy = false
                 switch result {
                 case .success(let list):

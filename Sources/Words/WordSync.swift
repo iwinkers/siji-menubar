@@ -18,8 +18,13 @@ final class SyncManager: NSObject, WKNavigationDelegate {
 
     func start(interactive: Bool, completion: @escaping (Result<[Word], SyncError>) -> Void) {
         if isBusy {
-            completion(.failure(SyncError("同步正在进行中")))
-            return
+            // 手动登录优先：把还在后台等的静默同步顶掉，否则点了菜单什么都不会发生
+            if interactive {
+                finish(.failure(SyncError("已切换为手动登录")))
+            } else {
+                completion(.failure(SyncError("同步正在进行中")))
+                return
+            }
         }
         self.completion = completion
         self.finished = false
@@ -30,7 +35,7 @@ final class SyncManager: NSObject, WKNavigationDelegate {
         cfg.websiteDataStore = .default()
         cfg.preferences.javaScriptCanOpenWindowsAutomatically = true
 
-        let wv = WKWebView(frame: NSRect(x: 0, y: 0, width: 460, height: 660), configuration: cfg)
+        let wv = WKWebView(frame: NSRect(x: 0, y: 0, width: 520, height: 760), configuration: cfg)
         wv.navigationDelegate = self
         webView = wv
 
@@ -63,18 +68,31 @@ final class SyncManager: NSObject, WKNavigationDelegate {
         RunLoop.main.add(t, forMode: .common)
     }
 
+    private var debug: Bool { ProcessInfo.processInfo.environment["SIJI_DEBUG_SYNC"] != nil }
+
     private func tick() {
         guard !finished else { return }
+        if debug, attempts % 5 == 0 { print("sync-debug: tick \(attempts) url=\(webView?.url?.absoluteString ?? "-")") }
         attempts += 1
         if attempts > maxAttempts {
-            finish(.failure(SyncError("超时：请确认已在弹出的窗口里完成登录")))
+            finish(.failure(SyncError(onSite
+                ? "超时：页面已回到站点，但没拿到今日词表，稍后再试"
+                : "还没登录：请在弹出的窗口里完成登录")))
             return
         }
         probe()
     }
 
+    /// 当前是不是已经回到站点页面（还在 accounts.doubao.com 就是没登录完）
+    private var onSite: Bool {
+        guard let host = webView?.url?.host else { return false }
+        return host.hasSuffix("doubao.link")
+    }
+
     private func probe() {
         guard let wv = webView, !finished else { return }
+        // 登录还没完成：页面在 SSO 上，跨域 fetch 必然失败，等它跳回来再取
+        guard onSite else { return }
         let js = """
         const m = document.cookie.match(/(?:^|; )suda-csrf-token=([^;]+)/);
         const headers = {};
@@ -92,6 +110,7 @@ final class SyncManager: NSObject, WKNavigationDelegate {
             guard let self, !self.finished else { return }
             switch result {
             case .success(let value):
+                if self.debug { print("sync-debug: probe=\(value)") }
                 guard let dict = value as? [String: Any], let ok = dict["ok"] as? Bool else { return }
                 guard ok else { return }
                 guard let data = dict["data"] as? [String: Any],
@@ -111,13 +130,23 @@ final class SyncManager: NSObject, WKNavigationDelegate {
                     return
                 }
                 self.finish(.success(words))
-            case .failure:
+            case .failure(let error):
+                if self.debug { print("sync-debug: js failure \(error)") }
                 return
             }
         }
     }
 
+    /// 面板/菜单切到手动登录时，先把后台那次静默同步停掉
+    func cancelRunning(reason: String = "已切换为手动登录") {
+        guard isBusy else { return }
+        finish(.failure(SyncError(reason)))
+    }
+
     private func finish(_ result: Result<[Word], SyncError>) {
+        if ProcessInfo.processInfo.environment["SIJI_DEBUG_SYNC"] != nil {
+            print("sync-debug: finish \(result) hasWindow=\(window != nil)")
+        }
         guard !finished else { return }
         finished = true
         pollTimer?.invalidate()
@@ -135,6 +164,9 @@ final class SyncManager: NSObject, WKNavigationDelegate {
 
 extension SyncManager: NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
+        if ProcessInfo.processInfo.environment["SIJI_DEBUG_SYNC"] != nil {
+            print("sync-debug: windowWillClose finished=\(finished) hasCompletion=\(completion != nil)")
+        }
         if !finished && completion != nil {
             finish(.failure(SyncError("已取消登录")))
         }

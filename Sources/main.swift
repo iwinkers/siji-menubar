@@ -225,7 +225,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         wordsMenu.addItem(nextWord)
         let syncWord = NSMenuItem(title: "同步今日单词（登录）", action: #selector(syncWordsTapped), keyEquivalent: "")
         syncWord.target = self
-        syncWord.isEnabled = !words.busy
+        // 后台静默同步在跑时也要能点：点了会顶掉它、直接弹登录窗口
+        syncWord.isEnabled = true
         wordsMenu.addItem(syncWord)
         let openSite = NSMenuItem(title: "在网站中打开", action: #selector(openWordsSite), keyEquivalent: "")
         openSite.target = self
@@ -747,6 +748,33 @@ MainActor.assumeIsolated {
         print("set-widget-style: \(style.rawValue) -> \(WidgetStyleFile.path)")
         exit(0)
     }
+    if CommandLine.arguments.contains("--sync-login") {
+        // 先故意起一个静默同步，再手动登录，验证「手动能顶掉后台那次」
+        SyncManager.shared.start(interactive: false) { print("sync-login: 静默那次结束 \($0)") }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            delegate.words.sync(interactive: true)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                let visible = NSApp.windows.filter { $0.isVisible && $0.level == .floating }.count
+                print("sync-login: 登录窗口可见数量=\(visible) 状态=「\(delegate.words.status)」")
+                exit(0)
+            }
+        }
+    }
+
+    if CommandLine.arguments.contains("--sync-debug") {
+        SyncManager.shared.start(interactive: false) { result in
+            switch result {
+            case .success(let list): print("sync-debug: 成功 \(list.count) 个词，首个=\(list.first?.w ?? "-")")
+            case .failure(let error): print("sync-debug: 失败 \(error.message)")
+            }
+            exit(0)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 40) {
+            print("sync-debug: 40 秒没结果，退出")
+            exit(2)
+        }
+    }
+
     if CommandLine.arguments.contains("--dump-bar") {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
             delegate.dumpBar()
