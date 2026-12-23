@@ -214,41 +214,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     /// 右键菜单的完整结构（拆出来便于 --dump-menu 自检）
     func buildContextMenu() -> NSMenu {
         let menu = NSMenu()
-        // 菜单栏大小
-        let sizeItem = NSMenuItem(title: "菜单栏大小", action: nil, keyEquivalent: "")
-        let sizeMenu = NSMenu()
-        let fontLabel = NSMenuItem(title: String(format: "字号 %.1f", model.menuBarFontSize), action: nil, keyEquivalent: "")
-        fontLabel.isEnabled = false
-        sizeMenu.addItem(fontLabel)
-        sizeMenu.addItem(stepItem("增大字号", #selector(biggerFont),
-                                  model.menuBarFontSize < AppModel.fontRange.upperBound - 0.001))
-        sizeMenu.addItem(stepItem("减小字号", #selector(smallerFont),
-                                  model.menuBarFontSize > AppModel.fontRange.lowerBound + 0.001))
-        sizeMenu.addItem(.separator())
-        let iconLabel = NSMenuItem(title: String(format: "图标 %.0f", model.menuBarIconSize), action: nil, keyEquivalent: "")
-        iconLabel.isEnabled = false
-        sizeMenu.addItem(iconLabel)
-        sizeMenu.addItem(stepItem("放大图标", #selector(biggerIcon),
-                                  model.menuBarIconSize < AppModel.iconRange.upperBound - 0.001))
-        sizeMenu.addItem(stepItem("缩小图标", #selector(smallerIcon),
-                                  model.menuBarIconSize > AppModel.iconRange.lowerBound + 0.001))
-        sizeItem.submenu = sizeMenu
-        menu.addItem(sizeItem)
-
-        // 小组件背景：桌面小组件的四档背景（面板里的选择在这版系统存不住，改由这里落盘）
-        let widgetItem = NSMenuItem(title: "小组件背景", action: nil, keyEquivalent: "")
-        let widgetMenu = NSMenu()
-        let currentWidgetStyle = WidgetStyleFile.read() ?? .auto
-        for option in WidgetBackgroundStyle.allCases {
-            let item = NSMenuItem(title: option.label, action: #selector(setWidgetBackground(_:)), keyEquivalent: "")
-            item.target = self
-            item.representedObject = option.rawValue
-            item.state = currentWidgetStyle == option ? .on : .off
-            widgetMenu.addItem(item)
-        }
-        widgetItem.submenu = widgetMenu
-        menu.addItem(widgetItem)
-
         // 单词：换一个 / 同步今日（需要登录时弹窗口）
         let wordsItem = NSMenuItem(title: "今日单词", action: nil, keyEquivalent: "")
         let wordsMenu = NSMenu()
@@ -327,16 +292,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     /// 切换桌面小组件背景：写文件（小组件进程读它）后立刻让系统重载时间线
-    @objc private func setWidgetBackground(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String,
-              let option = WidgetBackgroundStyle(rawValue: raw) else { return }
-        WidgetStyleFile.write(option)
-        WidgetCenter.shared.reloadAllTimelines()
-        sender.menu?.items.forEach { item in
-            item.state = ((item.representedObject as? String) == raw) ? .on : .off
-        }
-        print("widget-style: \(option.rawValue) -> \(WidgetStyleFile.path)")
-    }
 
     /// 自检：强制走一轮自动更新（检查 → 下载 → 安装），打印结果后退出
     func runAutoUpdateOnce() {
@@ -470,21 +425,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         return item
     }
 
-    @objc private func biggerFont() {
-        model.menuBarFontSize = min(AppModel.fontRange.upperBound, model.menuBarFontSize + 0.5)
-    }
 
-    @objc private func smallerFont() {
-        model.menuBarFontSize = max(AppModel.fontRange.lowerBound, model.menuBarFontSize - 0.5)
-    }
 
-    @objc private func biggerIcon() {
-        model.menuBarIconSize = min(AppModel.iconRange.upperBound, model.menuBarIconSize + 1)
-    }
 
-    @objc private func smallerIcon() {
-        model.menuBarIconSize = max(AppModel.iconRange.lowerBound, model.menuBarIconSize - 1)
-    }
 
     @objc private func checkUpdates() {
         model.checkForUpdates { [weak self] status, download in
