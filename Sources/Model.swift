@@ -789,46 +789,104 @@ final class AppModel: ObservableObject {
     }
 }
 
-/// 用 LaunchAgent 实现开机自启，避免依赖签名状态
+/// 开机自启：用 ~/Library/LaunchAgents 里的 LaunchAgent。
+/// 只写 plist 是不够的——macOS 会把这个后台项记成 disabled，登录时直接跳过、什么都不发生。
+/// 所以开启时一定要 `launchctl enable` 清掉停用记录，再 `bootstrap` 真正加载进 gui 会话；
+/// 启动时也自愈一次：用户明明开着自启、却被系统停用的，自动恢复。
 enum LaunchAtLogin {
+    static let label = "com.iwinkers.jieqi"
+
     private static var plistURL: URL {
         FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/LaunchAgents/com.iwinkers.jieqi.plist")
     }
 
+    private static var domain: String { "gui/\(getuid())" }
+
+    /// 已开启 = plist 在，且没被系统停用
     static var isEnabled: Bool {
-        FileManager.default.fileExists(atPath: plistURL.path)
+        guard FileManager.default.fileExists(atPath: plistURL.path) else { return false }
+        return !isDisabled()
+    }
+
+    static var statusText: String {
+        let exists = FileManager.default.fileExists(atPath: plistURL.path)
+        return "plist=\(exists ? "yes" : "no") disabled=\(isDisabled() ? "yes" : "no") loaded=\(isLoaded() ? "yes" : "no")"
+    }
+
+    /// 被系统停用？`launchctl print-disabled` 里能看到 "label" => disabled
+    private static func isDisabled() -> Bool {
+        let out = run(["/bin/launchctl", "print-disabled", domain])
+        return out.contains("\"\(label)\" => disabled")
+    }
+
+    /// 服务是否已经在 gui 会话里加载
+    private static func isLoaded() -> Bool {
+        run(["/bin/launchctl", "print", "\(domain)/\(label)"]).contains("path = ")
+    }
+
+    /// 当前加载的实例 pid（没有则 0）
+    private static func loadedPID() -> pid_t {
+        for line in run(["/bin/launchctl", "print", "\(domain)/\(label)"]).components(separatedBy: "\n") {
+            let t = line.trimmingCharacters(in: .whitespaces)
+            if t.hasPrefix("pid = ") { return pid_t(Int(t.dropFirst(6).trimmingCharacters(in: .whitespaces)) ?? 0) }
+        }
+        return 0
+    }
+
+    /// 启动时自愈：plist 在但被停用 / 没加载，就修好，保证下次登录真的会起来
+    static func repairIfNeeded() {
+        guard FileManager.default.fileExists(atPath: plistURL.path) else { return }
+        _ = run(["/bin/launchctl", "enable", "\(domain)/\(label)"])
+        if !isLoaded() {
+            _ = run(["/bin/launchctl", "bootstrap", domain, plistURL.path])
+        }
     }
 
     static func set(_ enabled: Bool) {
         if enabled {
-            let exec = Bundle.main.executablePath ?? ""
-            let plist: [String: Any] = [
-                "Label": "com.iwinkers.jieqi",
-                "ProgramArguments": [exec],
-                "RunAtLoad": true,
-                "ProcessType": "Interactive"
-            ]
-            try? FileManager.default.createDirectory(
-                at: plistURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            if let data = try? PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0) {
-                try? data.write(to: plistURL)
+            writePlist()
+            // 关键：清掉系统记下的 disabled，否则登录时 launchd 直接跳过
+            _ = run(["/bin/launchctl", "enable", "\(domain)/\(label)"])
+            if !isLoaded() {
+                _ = run(["/bin/launchctl", "bootstrap", domain, plistURL.path])
             }
-            // 只写 plist：写入后立刻 load 会被 launchd 当场再拉起一个实例，菜单栏出现两个节气；
-            // 下次登录时 launchd 会自动加载这个 LaunchAgent
         } else {
-            run(["/bin/launchctl", "unload", "-w", plistURL.path])
+            // 如果现在跑的正是这个 LaunchAgent 拉起来的实例，bootout 会把自己杀掉，跳过
+            if loadedPID() != getpid() {
+                _ = run(["/bin/launchctl", "bootout", "\(domain)/\(label)"])
+            }
             try? FileManager.default.removeItem(at: plistURL)
         }
     }
 
-    private static func run(_ args: [String]) {
+    private static func writePlist() {
+        let exec = Bundle.main.executablePath ?? ""
+        let plist: [String: Any] = [
+            "Label": label,
+            "ProgramArguments": [exec],
+            "RunAtLoad": true,
+            "ProcessType": "Interactive",
+            "LimitLoadToSessionType": "Aqua"
+        ]
+        try? FileManager.default.createDirectory(
+            at: plistURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if let data = try? PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0) {
+            try? data.write(to: plistURL)
+        }
+    }
+
+    @discardableResult
+    private static func run(_ args: [String]) -> String {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: args[0])
         p.arguments = Array(args.dropFirst())
-        p.standardOutput = Pipe()
-        p.standardError = Pipe()
-        try? p.run()
+        let pipe = Pipe()
+        p.standardOutput = pipe
+        p.standardError = pipe
+        do { try p.run() } catch { return "" }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
         p.waitUntilExit()
+        return String(data: data, encoding: .utf8) ?? ""
     }
 }

@@ -39,6 +39,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // 开机自启自愈：plist 在但被系统停用的，启动时自动修好
+        if !CommandLine.arguments.contains(where: { $0.hasPrefix("--") }) {
+            LaunchAtLogin.repairIfNeeded()
+        }
         // 单实例：开机自启或手动重复打开时，launchd 可能再拉一份，这里让后来的直接退出
         if let bundleID = Bundle.main.bundleIdentifier {
             let me = ProcessInfo.processInfo.processIdentifier
@@ -818,6 +822,18 @@ MainActor.assumeIsolated {
         WidgetStyleFile.write(style)
         WidgetCenter.shared.reloadAllTimelines()
         print("set-widget-style: \(style.rawValue) -> \(WidgetStyleFile.path)")
+        exit(0)
+    }
+    if CommandLine.arguments.contains("--login-item-status") {
+        print("login-item: \(LaunchAtLogin.statusText)")
+        exit(0)
+    }
+    if let index = CommandLine.arguments.firstIndex(of: "--login-item"), index + 1 < CommandLine.arguments.count {
+        let value = CommandLine.arguments[index + 1]
+        if value == "on" { LaunchAtLogin.set(true) }
+        if value == "off" { LaunchAtLogin.set(false) }
+        if value == "repair" { LaunchAtLogin.repairIfNeeded() }
+        print("login-item: \(value) -> \(LaunchAtLogin.statusText)")
         exit(0)
     }
     if CommandLine.arguments.contains("--sync-login") {
