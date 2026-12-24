@@ -310,9 +310,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
         menu.addItem(.separator())
 
+        // 每次打开菜单都读一次系统真实状态，避免显示的还是启动时的旧值
         let login = NSMenuItem(title: "开机自启", action: #selector(toggleLaunchAtLogin), keyEquivalent: "")
         login.target = self
-        login.state = model.launchAtLogin ? .on : .off
+        login.state = LaunchAtLogin.isEnabled ? .on : .off
         menu.addItem(login)
 
         if !CalendarBridge.shared.hasAccess {
@@ -557,7 +558,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     @objc private func toggleLaunchAtLogin() {
-        model.launchAtLogin.toggle()
+        // 以系统真实状态为准：现在没开就开，开着才关，避免"看着是勾、一点反而关掉"
+        let turningOn = !LaunchAtLogin.isEnabled
+        model.launchAtLogin = turningOn
+        if turningOn {
+            if LaunchAtLogin.isEnabled {
+                inform("已开启开机自启，下次登录 macOS 时会自动启动「四季」。")
+            } else {
+                inform("没能开启开机自启。可以到「系统设置 › 通用 › 登录项与扩展」里查看「四季」是否被停用。")
+            }
+        } else {
+            inform("已关闭开机自启。")
+        }
     }
 
     @objc private func requestCalendarAccess() {
