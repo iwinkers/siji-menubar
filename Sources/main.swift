@@ -52,6 +52,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        // 记一个名字，⌘ 拖拽后的位置才会被系统记住；没有名字时拖完会弹回原位
+        statusItem.autosaveName = "SijiMenuBar"
         if let button = statusItem.button {
             button.target = self
             button.action = #selector(handleClick)
