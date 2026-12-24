@@ -758,10 +758,31 @@ final class AppModel: ObservableObject {
     var wordTitleProvider: (() -> String)?
     var idiomTitleProvider: (() -> String)?
 
-    /// 菜单栏固定显示三件事：节气 · 今天的单词 · 今天的成语，中间用间隔点分开
+    /// 菜单栏固定显示：节气 · 实时月相 · 今天的单词 · 今天的成语
+    struct MenuBarParts {
+        var term: String?
+        var phase: String?
+        var phaseAngle: Double = 0
+        var word: String?
+        var idiom: String?
+    }
+
+    func menuBarParts() -> MenuBarParts {
+        var parts = MenuBarParts()
+        parts.term = snapshot?.current.info.name
+        let today = sky
+        parts.phaseAngle = today.phaseAngle
+        parts.phase = today.phaseName.isEmpty ? nil : today.phaseName
+        if let word = wordTitleProvider?(), !word.isEmpty { parts.word = word }
+        if let idiom = idiomTitleProvider?(), !idiom.isEmpty { parts.idiom = idiom }
+        return parts
+    }
+
     func menuBarTitle() -> String {
         var parts: [String] = []
         if let name = snapshot?.current.info.name { parts.append(name) }
+        let phase = sky.phaseName
+        if !phase.isEmpty { parts.append(phase) }
         if let word = wordTitleProvider?(), !word.isEmpty { parts.append(word) }
         if let idiom = idiomTitleProvider?(), !idiom.isEmpty { parts.append(idiom) }
         return parts.joined(separator: " · ")

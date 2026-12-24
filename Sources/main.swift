@@ -74,7 +74,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self?.applyAppearanceIcon() }
         }
         appearanceObservation = NSApp.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
-            DispatchQueue.main.async { self?.applyAppearanceIcon() }
+            DispatchQueue.main.async {
+                self?.applyAppearanceIcon()
+                self?.refreshMenuBar()
+            }
         }
 
         // 不再每 30 秒空转：只在下一次「菜单栏文字真会变」的时刻醒一次
@@ -178,13 +181,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             cachedSymbolSize = model.menuBarIconSize
         }
         // 文字没变就别碰状态栏，避免无谓的重新排版
+        let font = NSFont.systemFont(ofSize: model.menuBarFontSize, weight: .regular)
+        if button.font?.pointSize != font.pointSize { button.font = font }
         let title = model.menuBarTitle()
-        if button.title != title { button.title = title }
+        if button.title != title {
+            button.attributedTitle = menuBarAttributedTitle(font: font)
+        }
         let word = words.currentWord
         let tip = "\(word.w)  \(word.us)\n\(word.m)"
         if button.toolTip != tip { button.toolTip = tip }
-        let font = NSFont.systemFont(ofSize: model.menuBarFontSize, weight: .regular)
-        if button.font?.pointSize != font.pointSize { button.font = font }
+    }
+
+    /// 菜单栏标题：节气 ·（实时月相图标）月相 · 单词 · 成语
+    private func menuBarAttributedTitle(font: NSFont) -> NSAttributedString {
+        let parts = model.menuBarParts()
+        let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.labelColor]
+        let out = NSMutableAttributedString()
+        func append(_ text: String) {
+            if out.length > 0 { out.append(NSAttributedString(string: " · ", attributes: attrs)) }
+            out.append(NSAttributedString(string: text, attributes: attrs))
+        }
+        if let term = parts.term { append(term) }
+        if let phase = parts.phase {
+            if out.length > 0 { out.append(NSAttributedString(string: " · ", attributes: attrs)) }
+            let side = max(12.5, font.pointSize + 1.5)
+            let glyph = MoonGlyph.image(angle: parts.phaseAngle, size: side, lit: NSColor.labelColor)
+            let attachment = NSTextAttachment()
+            attachment.image = glyph
+            attachment.bounds = CGRect(x: 0, y: font.descender + 0.5, width: side, height: side)
+            out.append(NSAttributedString(attachment: attachment))
+            out.append(NSAttributedString(string: " " + phase, attributes: attrs))
+        }
+        if let word = parts.word { append(word) }
+        if let idiom = parts.idiom { append(idiom) }
+        return out
     }
 
     @objc private func handleClick() {
@@ -846,6 +876,34 @@ MainActor.assumeIsolated {
         print("weather: 跳转到 \(module.rawValue)，辅助功能已授权=\(AXIsProcessTrusted())")
         WeatherLink.open(module)
         DispatchQueue.main.asyncAfter(deadline: .now() + 6) { exit(0) }
+    }
+
+    if let index = CommandLine.arguments.firstIndex(of: "--render-glyph"), index + 1 < CommandLine.arguments.count {
+        let out = CommandLine.arguments[index + 1]
+        let angles: [Double] = [0, 45, 90, 135, 180, 225, 270, 315]
+        func strip(_ color: Color, _ bg: Color) -> some View {
+            HStack(spacing: 10) {
+                ForEach(angles, id: \.self) { angle in
+                    Image(nsImage: MoonGlyph.image(angle: angle, size: 13, lit: NSColor(color)))
+                }
+            }
+            .padding(10)
+            .background(bg)
+        }
+        let view = VStack(spacing: 8) {
+            strip(.white, Color.black)
+            strip(.black, Color.white)
+        }
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 4
+        if let img = renderer.nsImage,
+           let tiff = img.tiffRepresentation,
+           let rep = NSBitmapImageRep(data: tiff),
+           let png = rep.representation(using: .png, properties: [:]) {
+            try? png.write(to: URL(fileURLWithPath: out))
+            print("glyph strip -> \(out)")
+        }
+        exit(0)
     }
 
     if let index = CommandLine.arguments.firstIndex(of: "--render-moon"), index + 1 < CommandLine.arguments.count {
