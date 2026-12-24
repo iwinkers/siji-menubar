@@ -13,6 +13,8 @@ targets:
       - path: Shared
       - path: Support/Assets.car
         type: file
+      - path: Support/AppIcon.icns
+        type: file
       - path: Support/words.json
         type: file
       - path: Support/icon-light.png
