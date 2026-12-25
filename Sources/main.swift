@@ -622,10 +622,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         container.addSubview(title)
 
         let percent = NSTextField(labelWithString: glassPercentText())
-        percent.font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+        // 字号跟菜单里的其它文字一致（13pt），只是数字用等宽避免百分比跳动
+        percent.font = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .regular)
         percent.textColor = .secondaryLabelColor
         percent.alignment = .right
-        percent.frame = NSRect(x: width - 60, y: 33, width: 46, height: 16)
+        percent.frame = NSRect(x: width - 62, y: 32, width: 48, height: 18)
         container.addSubview(percent)
         glassPercentLabel = percent
 
