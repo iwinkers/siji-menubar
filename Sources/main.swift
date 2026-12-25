@@ -20,6 +20,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var menuTicker: Timer?
     private var cachedSymbolName: String?
     private var cachedSymbolSize: Double?
+    /// 地球小图标按整点缓存，晨昏线一小时才挪一格
+    private var cachedEarthKey: String?
     /// 自动更新已换好新版，等面板收起再重启，别读到一半被打断
     private var pendingRelaunch = false
     /// 自检用：留着刚弹出的那份菜单，方便截图核对
@@ -158,6 +160,82 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             }
         }
 
+        // 只给验收用：把菜单栏那颗地球单独离屏渲染成 PNG（可指定时刻与尺寸）
+        if let idx = CommandLine.arguments.firstIndex(of: "--render-earth"),
+           CommandLine.arguments.count > idx + 1 {
+            let path = CommandLine.arguments[idx + 1]
+            var size: CGFloat = 64
+            var when = Date()
+            let args = CommandLine.arguments
+            if let i = args.firstIndex(of: "--size"), args.count > i + 1, let v = Double(args[i + 1]) { size = v }
+            if let i = args.firstIndex(of: "--at"), args.count > i + 1, let v = Double(args[i + 1]) {
+                when = Date(timeIntervalSince1970: v)
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+                guard self != nil else { return }
+                let side = Int((size * 3).rounded())
+                guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side,
+                                                 bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                                                 isPlanar: false, colorSpaceName: .deviceRGB,
+                                                 bytesPerRow: 0, bitsPerPixel: 0) else { exit(1) }
+                rep.size = NSSize(width: size, height: size)
+                if let g = NSGraphicsContext(bitmapImageRep: rep) {
+                    NSGraphicsContext.saveGraphicsState()
+                    NSGraphicsContext.current = g
+                    let lightBg = CommandLine.arguments.contains("--light")
+                    (lightBg ? NSColor(srgbRed: 0.95, green: 0.95, blue: 0.95, alpha: 1)
+                             : NSColor(srgbRed: 0.16, green: 0.16, blue: 0.17, alpha: 1)).setFill()
+                    NSRect(x: 0, y: 0, width: size, height: size).fill()
+                    EarthGlyph.image(size: size, now: when).draw(in: NSRect(x: 0, y: 0, width: size, height: size))
+                    NSGraphicsContext.restoreGraphicsState()
+                }
+                if let data = rep.representation(using: .png, properties: [:]) {
+                    try? data.write(to: URL(fileURLWithPath: path))
+                    let f = DateFormatter(); f.dateFormat = "MM-dd HH:mm"
+                    let ss = Sky.subsolarPoint(at: when)
+                    print(String(format: "earth %@ %.0fpt 直射 %.1f/%.1f -> %@", f.string(from: when), size, ss.lat, ss.lon, path))
+                }
+                exit(0)
+            }
+        }
+
+        // 只给验收用：把整条菜单栏标题按真实字号渲染成 PNG，叠在菜单栏底色上看排版
+        if let idx = CommandLine.arguments.firstIndex(of: "--render-bar"),
+           CommandLine.arguments.count > idx + 1 {
+            let path = CommandLine.arguments[idx + 1]
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+                guard let self else { return }
+                self.model.now = Date()
+                let font = NSFont.menuBarFont(ofSize: self.model.menuBarFontSize)
+                let title = self.menuBarAttributedTitle(font: font)
+                let scale: CGFloat = 2
+                let pad: CGFloat = 8
+                let h: CGFloat = 22
+                let w = ceil(title.size().width) + pad * 2
+                let side = NSSize(width: w * scale, height: h * scale)
+                guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(side.width),
+                                                 pixelsHigh: Int(side.height), bitsPerSample: 8,
+                                                 samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                                 colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { exit(1) }
+                rep.size = NSSize(width: w, height: h)
+                if let g = NSGraphicsContext(bitmapImageRep: rep) {
+                    NSGraphicsContext.saveGraphicsState()
+                    NSGraphicsContext.current = g
+                    NSColor(srgbRed: 0.13, green: 0.13, blue: 0.14, alpha: 1).setFill()
+                    NSRect(x: 0, y: 0, width: w, height: h).fill()
+                    let box = title.boundingRect(with: NSSize(width: w, height: h),
+                                                 options: [.usesLineFragmentOrigin, .usesFontLeading])
+                    title.draw(at: NSPoint(x: pad, y: (h - box.height) / 2 + 1))
+                    NSGraphicsContext.restoreGraphicsState()
+                }
+                if let data = rep.representation(using: .png, properties: [:]) {
+                    try? data.write(to: URL(fileURLWithPath: path))
+                    print("bar \(Int(w))x\(Int(h)) -> \(path)")
+                }
+                exit(0)
+            }
+        }
+
         if CommandLine.arguments.contains("--demo") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
                 self?.togglePopover()
@@ -234,9 +312,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let title = model.menuBarTitle()
         let sky = model.sky
         let sunKey = SunArc.stamp(now: model.now, sunrise: sky.sunrise, sunset: sky.sunset)
-        if button.title != title || sunKey != cachedSunKey {
+        let earthKey = EarthGlyph.stamp(now: model.now)
+        if button.title != title || sunKey != cachedSunKey || earthKey != cachedEarthKey {
             button.attributedTitle = menuBarAttributedTitle(font: font)
             cachedSunKey = sunKey
+            cachedEarthKey = earthKey
         }
         let word = words.currentWord
         let tip = "\(word.w)  \(word.us)\n\(word.m)\n\(sunTip())"
@@ -251,7 +331,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         fmt.dateFormat = "HH:mm"
         let rise = sky.sunrise.map { fmt.string(from: $0) } ?? "--:--"
         let set = sky.sunset.map { fmt.string(from: $0) } ?? "--:--"
-        return String(format: "太阳高度 %.1f° · 日出 %@ · 日落 %@", alt, rise, set)
+        let ss = Sky.subsolarPoint(at: model.now)
+        let ns = ss.lat >= 0 ? "北纬" : "南纬"
+        let ew = ss.lon >= 0 ? "东经" : "西经"
+        let pole = String(format: "太阳直射点 %.1f°%@ %.1f°%@", abs(ss.lat), ns, abs(ss.lon), ew)
+        return String(format: "太阳高度 %.1f° · 日出 %@ · 日落 %@\n%@", alt, rise, set, pole)
     }
 
     /// 十二时辰（规则见 Shichen）
@@ -279,6 +363,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             out.append(NSAttributedString(attachment: attachment))
             // 时辰贴在太阳曲线右侧，两者是一组
             out.append(NSAttributedString(string: Self.chineseHour(at: model.now), attributes: attrs))
+        }
+        // 昼夜地球：紧跟在时辰后面，和日轨是一组
+        do {
+            let side = max(13, font.pointSize + 1.5)
+            let earth = EarthGlyph.image(size: side, now: model.now)
+            let attachment = NSTextAttachment()
+            attachment.image = earth
+            attachment.bounds = CGRect(x: 0, y: font.descender + 0.5, width: side, height: side)
+            out.append(NSAttributedString(string: " ", attributes: attrs))
+            out.append(NSAttributedString(attachment: attachment))
         }
         if let phase = parts.phase {
             if out.length > 0 { out.append(NSAttributedString(string: " · ", attributes: attrs)) }

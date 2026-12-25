@@ -112,6 +112,14 @@ enum Sky {
         return (ra, dec)
     }
 
+    /// 太阳直射点（纬度、经度，东经为正）。菜单栏那颗昼夜地球就按它算晨昏线
+    static func subsolarPoint(at date: Date) -> (lat: Double, lon: Double) {
+        let (ra, dec) = sunEquatorial(at: date)
+        var lon = ra - (localSiderealTime(at: date) - SkyToday.longitude)
+        lon = fmod(lon + 540, 360) - 180
+        return (dec, lon)
+    }
+
     /// 太阳高度角（度），地平线以下为负
     static func sunAltitude(at date: Date) -> Double {
         let (ra, dec) = sunEquatorial(at: date)
