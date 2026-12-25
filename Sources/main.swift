@@ -285,11 +285,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     private func showContextMenu() {
         let menu = buildContextMenu()
-        // 临时挂载菜单再触发，避免 statusItem 长按菜单行为残留
-        statusItem.menu = menu
         shownMenu = menu
-        statusItem.button?.performClick(nil)
+        guard let button = statusItem.button else { return }
+        // 不走 statusItem.menu：macOS 26 会把状态项菜单撑到与按钮同宽（标题串 346pt，面板就跟着 347pt），
+        // 改成从按钮下方弹出，菜单宽度只由内容决定，右边缘与按钮对齐
         statusItem.menu = nil
+        let width = menu.size.width + 16   // 系统会给菜单右侧补一段箭头/边距
+        let x = max(0, button.bounds.width - width)
+        menu.popUp(positioning: nil, at: NSPoint(x: x, y: -6), in: button)
     }
 
     /// 自检：菜单栏上现在到底是什么样子
@@ -618,7 +621,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let title = NSTextField(labelWithString: "液态玻璃")
         title.font = NSFont.systemFont(ofSize: 13)
         title.textColor = .labelColor
-        title.frame = NSRect(x: Self.menuTextIndent, y: 32, width: 96, height: 18)
+        title.frame = NSRect(x: Self.menuTextIndent, y: 32, width: width - Self.menuTextIndent - 62 - 4, height: 18)
         container.addSubview(title)
 
         let percent = NSTextField(labelWithString: glassPercentText())
