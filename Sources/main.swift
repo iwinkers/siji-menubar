@@ -184,7 +184,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             cachedSymbolSize = model.menuBarIconSize
         }
         // 文字没变就别碰状态栏，避免无谓的重新排版
-        let font = NSFont.systemFont(ofSize: model.menuBarFontSize, weight: .regular)
+        let font = NSFont.menuBarFont(ofSize: model.menuBarFontSize)
         if button.font?.pointSize != font.pointSize { button.font = font }
         let title = model.menuBarTitle()
         let sky = model.sky

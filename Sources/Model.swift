@@ -133,6 +133,8 @@ final class AppModel: ObservableObject {
     }
 
     static let fontRange: ClosedRange<Double> = 10...17
+    /// 系统菜单栏本身的字号（NSFont.menuBarFont）
+    static var systemMenuBarFontSize: Double { Double(NSFont.menuBarFont(ofSize: 0).pointSize) }
     static let iconRange: ClosedRange<Double> = 10...20
 
     /// 仓库地址（检查更新 / 下载新版）
@@ -197,7 +199,8 @@ final class AppModel: ObservableObject {
             glassVeil = GlassLevel(rawValue: legacy)?.veil ?? 0
         }
         let fs = UserDefaults.standard.double(forKey: "menuBarFontSize")
-        menuBarFontSize = fs > 0 ? min(max(fs, Self.fontRange.lowerBound), Self.fontRange.upperBound) : 12.5
+        // 默认跟系统菜单栏文字同字号（13pt），这样一串文字跟旁边其它 App、时钟对齐
+        menuBarFontSize = fs > 0 ? min(max(fs, Self.fontRange.lowerBound), Self.fontRange.upperBound) : Self.systemMenuBarFontSize
         let isz = UserDefaults.standard.double(forKey: "menuBarIconSize")
         menuBarIconSize = isz > 0 ? min(max(isz, Self.iconRange.lowerBound), Self.iconRange.upperBound) : 15
         autoUpdate = UserDefaults.standard.bool(forKey: "autoUpdate")
