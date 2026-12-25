@@ -131,7 +131,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let cal = Calendar.current
         let tomorrow = cal.startOfDay(for: reference.addingTimeInterval(86_400))
         let midnight = max(1, tomorrow.timeIntervalSince(reference) + 0.5)
-        return min(midnight, max(1, remain + 0.5), 60)   // 太阳高度光点每分钟走一格
+        return min(midnight, max(1, remain + 0.5), 300)   // 太阳高度光点每小时走一格，300 秒碰一次就够
     }
 
     private func scheduleMenuBarRefresh() {

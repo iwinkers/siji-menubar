@@ -10,9 +10,9 @@ enum SunArc {
     private static var cache: [String: NSImage] = [:]
     private static let samples = 97
 
-    /// 当前时刻所在的 15 分钟格子 + 当天日出日落，决定图标要不要重画
+    /// 当前时刻所在的整点（每小时一格）+ 当天日出日落，决定图标要不要重画
     static func stamp(now: Date, sunrise: Date?, sunset: Date?) -> String {
-        let bucket = Int(now.timeIntervalSince1970 / 900)
+        let bucket = Int(now.timeIntervalSince1970 / 3600)
         let rise = sunrise.map { String(Int($0.timeIntervalSince1970)) } ?? "-"
         let set = sunset.map { String(Int($0.timeIntervalSince1970)) } ?? "-"
         return "\(bucket)|\(rise)|\(set)"
@@ -77,7 +77,9 @@ enum SunArc {
             points.append(CGPoint(x: x, y: yPosition(alts[i])))
         }
 
-        let daylight = now >= rise && now <= set
+        // 光点按整点定位：每小时走一格，落在不早不晚的钟点上
+        let hourMark = Calendar.current.dateInterval(of: .hour, for: now)?.start ?? now
+        let daylight = hourMark >= rise && hourMark <= set
 
         // 地平线以上亮线、以下压暗：太阳在地平线下就该看出来
         ctx.setLineWidth(1.0)
@@ -103,17 +105,17 @@ enum SunArc {
         let r: CGFloat = 1.6
         let x: CGFloat
         let y: CGFloat
-        let alt = Sky.sunAltitude(at: now)
-        if now >= start && now <= end {
-            let t = CGFloat(now.timeIntervalSince(start) / span)
+        let alt = Sky.sunAltitude(at: hourMark)
+        if hourMark >= start && hourMark <= end {
+            let t = CGFloat(hourMark.timeIntervalSince(start) / span)
             x = min(max(t * width, r + 0.2), width - r - 0.2)
             y = yPosition(alt)
         } else {
-            x = now < start ? r + 0.2 : width - r - 0.2
+            x = hourMark < start ? r + 0.2 : width - r - 0.2
             y = horizon - downSpan
         }
 
-        if alt >= 0 && now >= rise && now <= set {
+        if alt >= 0 && hourMark >= rise && hourMark <= set {
             // 白天：实心亮点 + 光晕
             ctx.setFillColor(lit.withAlphaComponent(0.20).cgColor)
             ctx.fillEllipse(in: CGRect(x: x - r * 1.7, y: y - r * 1.7, width: r * 3.4, height: r * 3.4))
