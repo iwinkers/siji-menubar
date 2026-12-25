@@ -1,6 +1,6 @@
 #!/bin/bash
 # 四季（Siji）构建脚本  版本见下面 VERSION：本机自签构建，产物在 build/四季.app
-VERSION="1.0.23"
+VERSION="1.0.24"
 set -e
 cd "$(dirname "$0")"
 command -v xcodegen >/dev/null || { echo "需要 xcodegen：brew install xcodegen"; exit 1; }
@@ -12,7 +12,19 @@ xcrun --sdk macosx actool "$PWD/Support/AppIcon.icon" \
   --compile "$PWD/build/IconCompile" --platform macosx --minimum-deployment-target 26.0 \
   --app-icon AppIcon --output-partial-info-plist "$PWD/build/IconCompile/icon.plist" > /dev/null
 cp "$PWD/build/IconCompile/Assets.car" Support/Assets.car
-cp "$PWD/build/IconCompile/AppIcon.icns" Support/AppIcon.icns
+
+# AppIcon.icns 自己按浅色那张整图生成全尺寸（actool 给 .icon 的 icns 不含 512/1024，
+# 启动台这类按大尺寸取图的地方会取不到，表现为空白占位图）
+rm -rf "$PWD/build/IconCompile/AppIcon.iconset"
+mkdir -p "$PWD/build/IconCompile/AppIcon.iconset"
+for spec in "16 1" "16 2" "32 1" "32 2" "128 1" "128 2" "256 1" "256 2" "512 1" "512 2"; do
+  base=${spec%% *}; scale=${spec##* }
+  px=$((base * scale))
+  if [ "$scale" = "2" ]; then out="$PWD/build/IconCompile/AppIcon.iconset/icon_${base}x${base}@2x.png"
+  else out="$PWD/build/IconCompile/AppIcon.iconset/icon_${base}x${base}.png"; fi
+  sips -z $px $px "$PWD/Support/icon-light.png" --out "$out" > /dev/null
+done
+iconutil -c icns "$PWD/build/IconCompile/AppIcon.iconset" -o Support/AppIcon.icns
 
 xcodegen generate
 xcodebuild -project Siji.xcodeproj -target Siji -configuration Release \

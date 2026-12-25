@@ -486,13 +486,13 @@ final class AppModel: ObservableObject {
 
     /// 下载 DMG 并替换「应用程序」里的 App；只在本体就在「应用程序」里时动手
     func installUpdate(from url: URL, version: String, completion: @escaping (InstallOutcome) -> Void) {
-        // 默认换「应用程序」里的那份；JIEQI_UPDATE_DEST 仅供自检时指向临时目录
-        let destPath = ProcessInfo.processInfo.environment["JIEQI_UPDATE_DEST"]
-            ?? "/Applications/节气.app"
+        // 默认换「应用程序」里的那一份（名字跟着当前 bundle 走，别再写死旧名）；JIEQI_UPDATE_DEST 仅供自检时指向临时目录
+        let hereURL = Bundle.main.bundleURL.resolvingSymlinksInPath().standardizedFileURL
+        let destPath = ProcessInfo.processInfo.environment["JIEQI_UPDATE_DEST"] ?? hereURL.path
         let dest = URL(fileURLWithPath: destPath).resolvingSymlinksInPath()
-        let here = Bundle.main.bundleURL.resolvingSymlinksInPath().standardizedFileURL
+        let here = hereURL
         Self.dbg("bundle=\(here.path) dest=\(dest.standardizedFileURL.path)")
-        guard here == dest.standardizedFileURL else {
+        guard here == dest.standardizedFileURL, here.deletingLastPathComponent().path == "/Applications" else {
             Self.dbg("本体不在「应用程序」，跳过自动安装")
             completion(.failed)
             return
@@ -655,9 +655,11 @@ final class AppModel: ObservableObject {
             return false
         }
         defer { _ = run("/usr/bin/hdiutil", ["detach", mount.path, "-quiet"]) }
-        let src = mount.appendingPathComponent("节气.app")
-        guard fm.fileExists(atPath: src.path) else {
-            dbg("DMG 里没有 \(src.lastPathComponent)")
+        // 安装包里的 App 名字随版本可能变（节气 → 四季），按目录里实际的 .app 找
+        let inner = (try? fm.contentsOfDirectory(at: mount, includingPropertiesForKeys: nil))?
+            .first { $0.pathExtension == "app" }
+        guard let src = inner, fm.fileExists(atPath: src.path) else {
+            dbg("DMG 里没有 .app")
             return false
         }
         let stage = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("jieqi-stage.app")
@@ -681,11 +683,12 @@ final class AppModel: ObservableObject {
         return true
     }
 
-    /// 新版已换到「应用程序」：本轮退出，1 秒后重新拉起
+    /// 新版已换到「应用程序」：本轮退出，1 秒后重新拉起（路径取当前 bundle，别再写死旧名）
     func relaunch() {
+        let path = Bundle.main.bundleURL.path
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
-        p.arguments = ["-c", "sleep 1; /usr/bin/open \"/Applications/节气.app\""]
+        p.arguments = ["-c", "sleep 1; /usr/bin/open \"\(path)\""]
         try? p.run()
         NSApp.terminate(nil)
     }

@@ -71,19 +71,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         model.onStateChange = { [weak self] in self?.refreshMenuBar() }
         model.onUpdateInstalled = { [weak self] in self?.finishAutoUpdate() }
         refreshMenuBar()
-        applyAppearanceIcon()
-        // 启动早期 NSApp 外观可能还没就绪，1.5s 后再对一次
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.applyAppearanceIcon() }
-        DistributedNotificationCenter.default.addObserver(
-            forName: Notification.Name("AppleInterfaceThemeChangedNotification"), object: nil, queue: .main
-        ) { [weak self] _ in
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self?.applyAppearanceIcon() }
-        }
+        // App 图标交给束内 Assets.car（浅色/深色两套），不要在运行时覆盖 applicationIconImage：
+        // 覆盖后程序坞/启动台会拿到一张没有系统圆角遮罩的原图，深浅切换还会不同步。
         appearanceObservation = NSApp.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
-            DispatchQueue.main.async {
-                self?.applyAppearanceIcon()
-                self?.refreshMenuBar()
-            }
+            DispatchQueue.main.async { self?.refreshMenuBar() }
         }
 
         // 不再每 30 秒空转：只在下一次「菜单栏文字真会变」的时刻醒一次
@@ -265,12 +256,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     // 浅色/深色两套 App 图标：随系统外观切换运行时图标（Dock、检查更新弹窗都用它）
     private var appearanceObservation: NSKeyValueObservation?
 
-    func applyAppearanceIcon() {
-        guard let image = appearanceIcon() else { return }
-        NSApp.applicationIconImage = image
-    }
-
-    /// 当前系统外观对应的 App 图标（深色模式用深灰底那版）
+    /// 当前系统外观对应的 App 图标（深色模式用深灰底那版）；只用于弹窗图标，不覆盖 applicationIconImage
     func appearanceIcon() -> NSImage? {
         let dark = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
             || UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark"
@@ -981,8 +967,7 @@ MainActor.assumeIsolated {
         let apName: NSAppearance.Name = CommandLine.arguments[index + 1] == "dark" ? .darkAqua : .aqua
         NSApp.appearance = NSAppearance(named: apName)
         NSAppearance.current = NSAppearance(named: apName)
-        delegate.applyAppearanceIcon()
-        let img = NSApp.applicationIconImage ?? NSImage()
+        let img = NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath)
         let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 256, pixelsHigh: 256,
                                    bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
                                    colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
