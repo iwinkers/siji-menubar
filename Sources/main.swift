@@ -216,13 +216,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         if let term = parts.term { append(term) }
         if model.sky.sunrise != nil || model.sky.sunset != nil {
             if out.length > 0 { out.append(NSAttributedString(string: " · ", attributes: attrs)) }
-            let h = max(11, font.pointSize + 0.5)
-            let arc = SunArc.image(width: 26, height: h, sunrise: model.sky.sunrise,
+            let arcW: CGFloat = 28, arcH: CGFloat = 14
+            let arc = SunArc.image(width: arcW, height: arcH, sunrise: model.sky.sunrise,
                                    sunset: model.sky.sunset, now: model.now,
                                    lit: NSColor.labelColor)
             let attachment = NSTextAttachment()
             attachment.image = arc
-            attachment.bounds = CGRect(x: 0, y: font.descender + 0.6, width: 26, height: h)
+            attachment.bounds = CGRect(x: 0, y: font.descender + 1.2, width: arcW, height: arcH)
             out.append(NSAttributedString(attachment: attachment))
         }
         if let phase = parts.phase {

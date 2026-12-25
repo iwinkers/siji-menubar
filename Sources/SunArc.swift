@@ -2,13 +2,19 @@ import AppKit
 
 /// 菜单栏里那条实时太阳高度曲线：日出→日落的高度剖面 + 当前时刻的光点。
 /// 和月相图标一样用 drawingHandler 现画，颜色跟着绘制上下文走，深浅菜单栏都正确。
+///
+/// 画法照日历那个日落卡片：一条地平线横穿，曲线从左边地平线以下升起来、
+/// 在正午附近到顶、再从右边沉回地平线以下；地平线以下的线压暗，
+/// 一眼能看出太阳已经落下去、也能看出离日落还有多久。
 enum SunArc {
     private static var cache: [String: NSImage] = [:]
-    private static let samples = 33
+    private static let samples = 61
+    /// 曲线左右各多看的时长（秒）：把日出前、日落后的下沉部分也画出来
+    private static let padding: TimeInterval = 2.0 * 3600
 
-    /// 当前时刻所在的 5 分钟格子 + 当天日出日落，决定图标要不要重画
+    /// 当前时刻所在的 15 分钟格子 + 当天日出日落，决定图标要不要重画
     static func stamp(now: Date, sunrise: Date?, sunset: Date?) -> String {
-        let bucket = Int(now.timeIntervalSince1970 / 300)
+        let bucket = Int(now.timeIntervalSince1970 / 900)
         let rise = sunrise.map { String(Int($0.timeIntervalSince1970)) } ?? "-"
         let set = sunset.map { String(Int($0.timeIntervalSince1970)) } ?? "-"
         return "\(bucket)|\(rise)|\(set)"
@@ -22,78 +28,100 @@ enum SunArc {
             return true
         }
         cache[key] = image
-        if cache.count > 400 { cache.removeAll() }
+        if cache.count > 200 { cache.removeAll() }
         return image
     }
 
     private static func draw(width: CGFloat, height: CGFloat, sunrise: Date?, sunset: Date?, now: Date, lit: NSColor) {
-        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+        guard let ctx = NSGraphicsContext.current?.cgContext,
+              let rise = sunrise, let set = sunset, set > rise else { return }
 
-        let base: CGFloat = 1.2          // 地平线
-        let top = height - 2.0
-        let daylight: Bool
-        if let rise = sunrise, let set = sunset, set > rise {
-            daylight = now >= rise && now <= set
-        } else {
-            daylight = false
-        }
+        let horizon = height * 0.44               // 地平线稍偏上，下面留给「掉到地平线下」的那段
+        let upSpan = horizon - 1.1
+        let downSpan = height - horizon - 0.7
 
-        // 地平线：一整条细线，只当参照
-        ctx.setStrokeColor(lit.withAlphaComponent(0.30).cgColor)
-        ctx.setLineWidth(0.8)
-        ctx.move(to: CGPoint(x: 0, y: base))
-        ctx.addLine(to: CGPoint(x: width, y: base))
+        // 地平线：一整条细线
+        ctx.setStrokeColor(lit.withAlphaComponent(0.34).cgColor)
+        ctx.setLineWidth(0.7)
+        ctx.move(to: CGPoint(x: 0, y: horizon))
+        ctx.addLine(to: CGPoint(x: width, y: horizon))
         ctx.strokePath()
 
-        guard let rise = sunrise, let set = sunset, set > rise else { return }
-        let span = set.timeIntervalSince(rise)
+        // 横轴：日出前 1.2 小时 → 日落后 1.2 小时
+        let start = rise.addingTimeInterval(-padding)
+        let end = set.addingTimeInterval(padding)
+        let span = end.timeIntervalSince(start)
 
-        // 按当天真实太阳高度采样，峰值铺满高度
         var alts: [Double] = []
         var maxAlt = 1.0
         for i in 0..<samples {
             let t = Double(i) / Double(samples - 1)
-            let a = Sky.sunAltitude(at: rise.addingTimeInterval(t * span))
+            let a = Sky.sunAltitude(at: start.addingTimeInterval(t * span))
             alts.append(a)
             maxAlt = max(maxAlt, a)
         }
 
-        var points: [CGPoint] = []
-        points.reserveCapacity(samples)
-        for (i, a) in alts.enumerated() {
-            let x = width * CGFloat(i) / CGFloat(samples - 1)
-            let n = CGFloat(max(0, a) / maxAlt)
-            points.append(CGPoint(x: x, y: base + n * (top - base)))
+        func yPosition(_ a: Double) -> CGFloat {
+            if a >= 0 {
+                return horizon + CGFloat(min(1, a / maxAlt)) * upSpan
+            }
+            return horizon - CGFloat(min(1, -a / maxAlt)) * downSpan
         }
 
-        // 曲线：白天亮，夜里压暗（说明太阳已经在地平线下）
-        ctx.setStrokeColor(lit.withAlphaComponent(daylight ? 0.85 : 0.42).cgColor)
+        var points: [CGPoint] = []
+        points.reserveCapacity(samples)
+        for i in 0..<samples {
+            let x = width * CGFloat(i) / CGFloat(samples - 1)
+            points.append(CGPoint(x: x, y: yPosition(alts[i])))
+        }
+
+        let daylight = now >= rise && now <= set
+
+        // 地平线以上亮线、以下压暗：太阳在地平线下就该看出来
         ctx.setLineWidth(1.0)
         ctx.setLineJoin(.round)
         ctx.setLineCap(.round)
+
+        ctx.saveGState()
+        ctx.clip(to: CGRect(x: 0, y: horizon, width: width, height: height - horizon))
+        ctx.setStrokeColor(lit.withAlphaComponent(daylight ? 0.95 : 0.6).cgColor)
         ctx.addLines(between: points)
         ctx.strokePath()
+        ctx.restoreGState()
+
+        ctx.saveGState()
+        ctx.clip(to: CGRect(x: 0, y: 0, width: width, height: horizon))
+        ctx.setStrokeColor(lit.withAlphaComponent(0.22).cgColor)
+        ctx.setLineWidth(0.9)
+        ctx.addLines(between: points)
+        ctx.strokePath()
+        ctx.restoreGState()
 
         // 当前时刻的光点
-        let dot: CGFloat = 1.7
+        let r: CGFloat = 1.6
         let x: CGFloat
         let y: CGFloat
-        if daylight {
-            let p = CGFloat(now.timeIntervalSince(rise) / span)
-            let alt = Sky.sunAltitude(at: now)
-            x = min(max(p * width, dot + 0.3), width - dot - 0.3)
-            y = base + CGFloat(max(0, alt) / maxAlt) * (top - base)
-            ctx.setFillColor(lit.withAlphaComponent(0.22).cgColor)
-            ctx.fillEllipse(in: CGRect(x: x - dot * 1.9, y: y - dot * 1.9, width: dot * 3.8, height: dot * 3.8))
-            ctx.setFillColor(lit.cgColor)
-            ctx.fillEllipse(in: CGRect(x: x - dot, y: y - dot, width: dot * 2, height: dot * 2))
+        let alt = Sky.sunAltitude(at: now)
+        if now >= start && now <= end {
+            let t = CGFloat(now.timeIntervalSince(start) / span)
+            x = min(max(t * width, r + 0.2), width - r - 0.2)
+            y = yPosition(alt)
         } else {
-            // 夜里：空心点停在对应一端的地平线上
-            x = now < rise ? dot + 0.3 : width - dot - 0.3
-            y = base
-            ctx.setStrokeColor(lit.withAlphaComponent(0.55).cgColor)
+            x = now < start ? r + 0.2 : width - r - 0.2
+            y = horizon - downSpan
+        }
+
+        if alt >= 0 && now >= rise && now <= set {
+            // 白天：实心亮点 + 光晕
+            ctx.setFillColor(lit.withAlphaComponent(0.20).cgColor)
+            ctx.fillEllipse(in: CGRect(x: x - r * 1.7, y: y - r * 1.7, width: r * 3.4, height: r * 3.4))
+            ctx.setFillColor(lit.cgColor)
+            ctx.fillEllipse(in: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2))
+        } else {
+            // 太阳已在地平线下：空心小圈
+            ctx.setStrokeColor(lit.withAlphaComponent(0.5).cgColor)
             ctx.setLineWidth(0.9)
-            ctx.strokeEllipse(in: CGRect(x: x - dot, y: y - dot, width: dot * 2, height: dot * 2))
+            ctx.strokeEllipse(in: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2))
         }
     }
 }
