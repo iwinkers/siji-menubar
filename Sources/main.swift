@@ -597,7 +597,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
 
     @objc func checkUpdates() {
-        model.checkForUpdates { [weak self] status, download in
+        model.checkForUpdates(fresh: true) { [weak self] status, download in
             guard let self else { return }
             switch status {
             case .newer(let version):

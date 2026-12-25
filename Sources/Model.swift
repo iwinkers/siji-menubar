@@ -298,11 +298,14 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func checkForUpdates(completion: ((UpdateStatus, URL?) -> Void)? = nil) {
+    /// - Parameter fresh: 手动点「检查更新」时传 true，绕过缓存直连线上，
+    ///   否则刚发完版会被上一次探测的旧结果挡住（1 分钟内探过就复用缓存）
+    func checkForUpdates(fresh: Bool = false,
+                         completion: ((UpdateStatus, URL?) -> Void)? = nil) {
         guard updateStatus != .checking else { return }
 
-        // 5 分钟内探过就直接用缓存出结果，同时后台补一次
-        if let cache = cachedRemote, Date().timeIntervalSince(cache.at) < 300 {
+        // 短时间内探过就先用缓存秒回，同时后台补一次；手动检查不吃这一套
+        if !fresh, let cache = cachedRemote, Date().timeIntervalSince(cache.at) < 60 {
             warmCheckForUpdates()
             finishCheck(remote: cache.version, completion: completion)
             return
