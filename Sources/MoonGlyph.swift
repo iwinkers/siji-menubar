@@ -2,7 +2,7 @@ import AppKit
 
 /// 菜单栏里那颗实时月相小图标：按相位角画出当月真实形状。
 /// 几点约定：
-/// - 按 3 倍分辨率栅格化，13~15pt 在菜单栏上也不发糊；
+/// - 用 drawingHandler 现画（不预渲染成位图），颜色跟着绘制上下文走，深浅菜单栏都不会反色，也不发糊；
 /// - 亮面实心，暗面画一层很淡的整圆 + 一圈轮廓，新月/弦月也能看出形状；
 /// - 凸月、娥眉月、残月把明暗界线往里收一点（至少留 18% 宽度给暗面或亮面）：
 ///   否则 98% 被照亮的「亏凸月」在 14pt 下和满月长得一模一样，看图分不出来。
@@ -16,20 +16,12 @@ enum MoonGlyph {
         let key = String(format: "%.1f-%.1f-%@-%@", angle, size, lit.description, phaseName)
         if let hit = cache[key] { return hit }
 
-        let scale: CGFloat = 3
-        let px = max(8, Int((size * scale).rounded()))
-        let image = NSImage(size: NSSize(width: size, height: size))
-        if let rep = NSBitmapImageRep(
-            bitmapDataPlanes: nil, pixelsWide: px, pixelsHigh: px,
-            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
-        ) {
-            rep.size = NSSize(width: size, height: size)
-            NSGraphicsContext.saveGraphicsState()
-            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        // 不能自己先栅格化进 NSBitmapImageRep：那样 labelColor 会按 App 当前外观定死
+        // （浅色 App 里解析成黑色），贴到深色菜单栏上就成了一个黑月亮。
+        // 用 drawingHandler，每次重画时按「画它的那个上下文」解析颜色，深浅菜单栏都对。
+        let image = NSImage(size: NSSize(width: size, height: size), flipped: false) { _ in
             draw(angle: angle, size: size, lit: lit, phaseName: phaseName)
-            NSGraphicsContext.restoreGraphicsState()
-            image.addRepresentation(rep)
+            return true
         }
         cache[key] = image
         return image
