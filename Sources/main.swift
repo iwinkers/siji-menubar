@@ -131,7 +131,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let cal = Calendar.current
         let tomorrow = cal.startOfDay(for: reference.addingTimeInterval(86_400))
         let midnight = max(1, tomorrow.timeIntervalSince(reference) + 0.5)
-        return min(midnight, max(1, remain + 0.5), 300)   // 太阳高度光点每小时走一格，300 秒碰一次就够
+        // 时辰与太阳光点都按奇数整点换，正好卡在那一刻醒一次
+        let hour = cal.component(.hour, from: reference)
+        let boundaryHour = hour % 2 == 0 ? hour + 1 : hour + 2
+        let chenBoundary = cal.startOfDay(for: reference).addingTimeInterval(TimeInterval(boundaryHour) * 3600)
+        let toChen = max(1, chenBoundary.timeIntervalSince(reference) + 0.5)
+        return min(midnight, max(1, remain + 0.5), toChen)
     }
 
     private func scheduleMenuBarRefresh() {
@@ -204,6 +209,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         return String(format: "太阳高度 %.1f° · 日出 %@ · 日落 %@", alt, rise, set)
     }
 
+    /// 十二时辰：子时 23–01、丑时 01–03 …… 亥时 21–23，每两小时换一个
+    static func chineseHour(at date: Date) -> String {
+        let names = ["子时", "丑时", "寅时", "卯时", "辰时", "巳时", "午时", "未时", "申时", "酉时", "戌时", "亥时"]
+        let hour = Calendar.current.component(.hour, from: date)
+        return names[((hour + 1) % 24) / 2]
+    }
+
     /// 菜单栏标题：节气 ·（实时月相图标）月相 · 单词 · 成语
     private func menuBarAttributedTitle(font: NSFont) -> NSAttributedString {
         let parts = model.menuBarParts()
@@ -216,6 +228,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         if let term = parts.term { append(term) }
         if model.sky.sunrise != nil || model.sky.sunset != nil {
             if out.length > 0 { out.append(NSAttributedString(string: " · ", attributes: attrs)) }
+            // 时辰紧贴太阳曲线上方，两者是一组
+            out.append(NSAttributedString(string: Self.chineseHour(at: model.now), attributes: attrs))
             let arcW: CGFloat = 32, arcH: CGFloat = 14
             let arc = SunArc.image(width: arcW, height: arcH, sunrise: model.sky.sunrise,
                                    sunset: model.sky.sunset, now: model.now,
