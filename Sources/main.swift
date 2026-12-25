@@ -15,6 +15,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var pendingRelaunch = false
     /// 自检用：留着刚弹出的那份菜单，方便截图核对
     private var shownMenu: NSMenu?
+    /// 右键面板（跟左键面板同一种 NSPopover 呈现）
+    private var contextPopover: NSPopover?
     /// 液态玻璃滑杆右侧的百分比文字
     private weak var glassPercentLabel: NSTextField?
     private var wordObservers = Set<AnyCancellable>()
@@ -110,6 +112,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         if CommandLine.arguments.contains("--demo-menu") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
                 self?.showContextMenu()
+            }
+        }
+
+        if CommandLine.arguments.contains("--demo-context") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+                self?.showContextPopover()
             }
         }
 
@@ -256,7 +264,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     @objc private func handleClick() {
         if let event = NSApp.currentEvent, event.type == .rightMouseUp {
-            showContextMenu()
+            showContextPopover()
             return
         }
         togglePopover()
@@ -280,6 +288,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         model.selectedIndex = nil
         if !popover.isShown { model.warmCheckForUpdates() }
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    /// 右键面板：和左键面板一样是 NSPopover（同样的下落缩放动画），内容换成原来右键菜单那几项，
+    /// 宽度固定 180pt，跟菜单版面板同宽
+    private func showContextPopover() {
+        if contextPopover?.isShown == true {
+            contextPopover?.performClose(nil)
+            return
+        }
+        guard let button = statusItem.button else { return }
+        let host = NSHostingController(rootView: ContextPanelView(
+            app: self, model: model, words: words,
+            dismiss: { [weak self] in self?.contextPopover?.performClose(nil) }))
+        if #available(macOS 13.0, *) { host.sizingOptions = [.preferredContentSize] }
+        let panel = NSPopover()
+        panel.behavior = .transient
+        panel.animates = true
+        panel.contentViewController = host
+        contextPopover = panel
+        panel.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         NSApp.activate(ignoringOtherApps: true)
     }
 
@@ -384,15 +413,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         return menu
     }
 
-    @objc private func nextWordTapped() {
+    @objc func nextWordTapped() {
         words.next()
     }
 
-    @objc private func syncWordsTapped() {
+    @objc func syncWordsTapped() {
         words.sync(interactive: true)
     }
 
-    @objc private func openWordsSite() {
+    @objc func openWordsSite() {
         words.openSite()
     }
 
@@ -534,7 +563,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
 
 
-    @objc private func checkUpdates() {
+    @objc func checkUpdates() {
         model.checkForUpdates { [weak self] status, download in
             guard let self else { return }
             switch status {
@@ -568,11 +597,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
     }
 
-    @objc private func cancelDownload() {
+    @objc func cancelDownload() {
         model.cancelUpdate()
     }
 
-    @objc private func toggleAutoUpdate() {
+    @objc func toggleAutoUpdate() {
         model.autoUpdate.toggle()
         if model.autoUpdate { model.startAutoUpdateLoop() } else { model.cancelAutoUpdateLoop() }
     }
@@ -586,7 +615,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
     }
 
-    @objc private func toggleLaunchAtLogin() {
+    @objc func toggleLaunchAtLogin() {
         // 以系统真实状态为准：现在没开就开，开着才关，避免"看着是勾、一点反而关掉"
         let turningOn = !LaunchAtLogin.isEnabled
         model.launchAtLogin = turningOn
@@ -601,7 +630,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
     }
 
-    @objc private func requestCalendarAccess() {
+    @objc func requestCalendarAccess() {
         CalendarBridge.shared.requestAccess { [weak self] granted in
             if !granted {
                 self?.inform("没有拿到日历权限。可以到「系统设置 › 隐私与安全性 › 日历」里给「节气」打勾后再试。")
@@ -683,7 +712,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         alert.runModal()
     }
 
-    @objc private func quit() {
+    @objc func quit() {
         NSApp.terminate(nil)
     }
 }
