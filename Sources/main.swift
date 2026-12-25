@@ -228,8 +228,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         if let term = parts.term { append(term) }
         if model.sky.sunrise != nil || model.sky.sunset != nil {
             if out.length > 0 { out.append(NSAttributedString(string: " · ", attributes: attrs)) }
-            // 时辰紧贴太阳曲线上方，两者是一组
-            out.append(NSAttributedString(string: Self.chineseHour(at: model.now), attributes: attrs))
             let arcW: CGFloat = 32, arcH: CGFloat = 14
             let arc = SunArc.image(width: arcW, height: arcH, sunrise: model.sky.sunrise,
                                    sunset: model.sky.sunset, now: model.now,
@@ -238,6 +236,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             attachment.image = arc
             attachment.bounds = CGRect(x: 0, y: font.descender + 1.2, width: arcW, height: arcH)
             out.append(NSAttributedString(attachment: attachment))
+            // 时辰贴在太阳曲线右侧，两者是一组
+            out.append(NSAttributedString(string: Self.chineseHour(at: model.now), attributes: attrs))
         }
         if let phase = parts.phase {
             if out.length > 0 { out.append(NSAttributedString(string: " · ", attributes: attrs)) }
