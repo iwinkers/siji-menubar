@@ -202,7 +202,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         if let phase = parts.phase {
             if out.length > 0 { out.append(NSAttributedString(string: " · ", attributes: attrs)) }
             let side = max(12.5, font.pointSize + 1.5)
-            let glyph = MoonGlyph.image(angle: parts.phaseAngle, size: side, lit: NSColor.labelColor)
+            let glyph = MoonGlyph.image(angle: parts.phaseAngle, size: side, lit: NSColor.labelColor, phaseName: phase)
             let attachment = NSTextAttachment()
             attachment.image = glyph
             attachment.bounds = CGRect(x: 0, y: font.descender + 0.5, width: side, height: side)
