@@ -254,12 +254,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let cal = Calendar.current
         let tomorrow = cal.startOfDay(for: reference.addingTimeInterval(86_400))
         let midnight = max(1, tomorrow.timeIntervalSince(reference) + 0.5)
-        // 时辰与太阳光点都按奇数整点换，正好卡在那一刻醒一次
+        // 太阳光点、昼夜地球都按整点推进：下一个整点就醒一次（时辰只在奇数整点变，多醒的那次不碍事）
         let hour = cal.component(.hour, from: reference)
-        let boundaryHour = hour % 2 == 0 ? hour + 1 : hour + 2
-        let chenBoundary = cal.startOfDay(for: reference).addingTimeInterval(TimeInterval(boundaryHour) * 3600)
-        let toChen = max(1, chenBoundary.timeIntervalSince(reference) + 0.5)
-        return min(midnight, max(1, remain + 0.5), toChen)
+        let hourBoundary = cal.startOfDay(for: reference).addingTimeInterval(TimeInterval(hour + 1) * 3600)
+        let toHour = max(1, hourBoundary.timeIntervalSince(reference) + 0.5)
+        return min(midnight, max(1, remain + 0.5), toHour)
     }
 
     private func scheduleMenuBarRefresh() {
