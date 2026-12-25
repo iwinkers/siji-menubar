@@ -896,3 +896,22 @@ enum LaunchAtLogin {
         return String(data: data, encoding: .utf8) ?? ""
     }
 }
+
+/// 十二时辰：子时 23–01、丑时 01–03 …… 亥时 21–23，每两小时换一个
+enum Shichen {
+    static let names = ["子时", "丑时", "寅时", "卯时", "辰时", "巳时",
+                        "午时", "未时", "申时", "酉时", "戌时", "亥时"]
+
+    /// 某个时刻落在第几个时辰（0 = 子时）
+    static func index(at date: Date) -> Int {
+        (Calendar.current.component(.hour, from: date) + 1) % 24 / 2
+    }
+
+    static func name(at date: Date) -> String { names[index(at: date)] }
+
+    /// 该时辰的钟点区间，如 子时 → 23:00–01:00
+    static func range(at index: Int) -> String {
+        let start = (index * 2 + 23) % 24
+        return String(format: "%02d:00–%02d:00", start, (start + 2) % 24)
+    }
+}

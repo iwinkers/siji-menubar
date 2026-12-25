@@ -217,12 +217,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         return String(format: "太阳高度 %.1f° · 日出 %@ · 日落 %@", alt, rise, set)
     }
 
-    /// 十二时辰：子时 23–01、丑时 01–03 …… 亥时 21–23，每两小时换一个
-    static func chineseHour(at date: Date) -> String {
-        let names = ["子时", "丑时", "寅时", "卯时", "辰时", "巳时", "午时", "未时", "申时", "酉时", "戌时", "亥时"]
-        let hour = Calendar.current.component(.hour, from: date)
-        return names[((hour + 1) % 24) / 2]
-    }
+    /// 十二时辰（规则见 Shichen）
+    static func chineseHour(at date: Date) -> String { Shichen.name(at: date) }
 
     /// 菜单栏标题：节气 ·（实时月相图标）月相 · 单词 · 成语
     private func menuBarAttributedTitle(font: NSFont) -> NSAttributedString {
