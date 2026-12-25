@@ -361,18 +361,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             attachment.image = arc
             attachment.bounds = CGRect(x: 0, y: font.descender + 1.2, width: arcW, height: arcH)
             out.append(NSAttributedString(attachment: attachment))
-            // 时辰贴在太阳曲线右侧，两者是一组
-            out.append(NSAttributedString(string: Self.chineseHour(at: model.now), attributes: attrs))
-        }
-        // 昼夜地球：紧跟在时辰后面，和日轨是一组
-        do {
-            let side = max(13, font.pointSize + 1.5)
-            let earth = EarthGlyph.image(size: side, now: model.now)
-            let attachment = NSTextAttachment()
-            attachment.image = earth
-            attachment.bounds = CGRect(x: 0, y: font.descender + 0.5, width: side, height: side)
+            // 昼夜地球夹在日轨和时辰之间：这一串读下来就是「太阳在哪、地球哪半亮、现在什么时辰」
+            let globeSide = max(13, font.pointSize + 1.5)
+            let earth = NSTextAttachment()
+            earth.image = EarthGlyph.image(size: globeSide, now: model.now)
+            earth.bounds = CGRect(x: 0, y: font.descender + 0.5, width: globeSide, height: globeSide)
             out.append(NSAttributedString(string: " ", attributes: attrs))
-            out.append(NSAttributedString(attachment: attachment))
+            out.append(NSAttributedString(attachment: earth))
+            // 时辰贴在刻球后面，整组收尾
+            out.append(NSAttributedString(string: " " + Self.chineseHour(at: model.now), attributes: attrs))
         }
         if let phase = parts.phase {
             if out.length > 0 { out.append(NSAttributedString(string: " · ", attributes: attrs)) }
