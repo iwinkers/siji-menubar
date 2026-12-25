@@ -611,20 +611,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private static let menuTextIndent: CGFloat = 29
 
     private func makeGlassSliderView() -> NSView {
-        let width: CGFloat = 236
+        // 菜单宽度完全由这一行的视图撑开，所以别再给满宽：够放下标题、百分比和一根滑杆就行
+        let width: CGFloat = 180
         let container = NSView(frame: NSRect(x: 0, y: 0, width: width, height: 56))
 
         let title = NSTextField(labelWithString: "液态玻璃")
         title.font = NSFont.systemFont(ofSize: 13)
         title.textColor = .labelColor
-        title.frame = NSRect(x: Self.menuTextIndent, y: 32, width: 130, height: 18)
+        title.frame = NSRect(x: Self.menuTextIndent, y: 32, width: 96, height: 18)
         container.addSubview(title)
 
         let percent = NSTextField(labelWithString: glassPercentText())
         percent.font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         percent.textColor = .secondaryLabelColor
         percent.alignment = .right
-        percent.frame = NSRect(x: width - 68, y: 33, width: 54, height: 16)
+        percent.frame = NSRect(x: width - 60, y: 33, width: 46, height: 16)
         container.addSubview(percent)
         glassPercentLabel = percent
 
