@@ -8,9 +8,7 @@ import AppKit
 /// 一眼能看出太阳已经落下去、也能看出离日落还有多久。
 enum SunArc {
     private static var cache: [String: NSImage] = [:]
-    private static let samples = 61
-    /// 曲线左右各多看的时长（秒）：把日出前、日落后的下沉部分也画出来
-    private static let padding: TimeInterval = 2.0 * 3600
+    private static let samples = 97
 
     /// 当前时刻所在的 15 分钟格子 + 当天日出日落，决定图标要不要重画
     static func stamp(now: Date, sunrise: Date?, sunset: Date?) -> String {
@@ -47,9 +45,11 @@ enum SunArc {
         ctx.addLine(to: CGPoint(x: width, y: horizon))
         ctx.strokePath()
 
-        // 横轴：日出前 1.2 小时 → 日落后 1.2 小时
-        let start = rise.addingTimeInterval(-padding)
-        let end = set.addingTimeInterval(padding)
+        // 横轴：整天 0 点到 24 点。太阳高度本来就是一整条波，
+        // 只画白天那段就变成一个拱形；整天画才看得出它夜里掉到地平线以下、再升上来。
+        let dayStart = Calendar.current.startOfDay(for: rise)
+        let start = dayStart
+        let end = dayStart.addingTimeInterval(24 * 3600)
         let span = end.timeIntervalSince(start)
 
         var alts: [Double] = []
@@ -65,7 +65,9 @@ enum SunArc {
             if a >= 0 {
                 return horizon + CGFloat(min(1, a / maxAlt)) * upSpan
             }
-            return horizon - CGFloat(min(1, -a / maxAlt)) * downSpan
+            // tanh 压深度：夜里太阳在 -70° 也不会被死死截在底边，
+            // 曲线一路弯下去，是整条波而不是一段抛物线
+            return horizon - CGFloat(tanh(-a / (maxAlt * 0.9))) * downSpan
         }
 
         var points: [CGPoint] = []

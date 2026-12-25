@@ -216,7 +216,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         if let term = parts.term { append(term) }
         if model.sky.sunrise != nil || model.sky.sunset != nil {
             if out.length > 0 { out.append(NSAttributedString(string: " · ", attributes: attrs)) }
-            let arcW: CGFloat = 28, arcH: CGFloat = 14
+            let arcW: CGFloat = 32, arcH: CGFloat = 14
             let arc = SunArc.image(width: arcW, height: arcH, sunrise: model.sky.sunrise,
                                    sunset: model.sky.sunset, now: model.now,
                                    lit: NSColor.labelColor)
