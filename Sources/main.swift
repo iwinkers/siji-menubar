@@ -3,7 +3,16 @@ import SwiftUI
 import WidgetKit
 import Combine
 
+/// 验收渲染用：强制某个 appearance 的容器，SwiftUI 的颜色解析走 effectiveAppearance，
+/// 直接在 NSApp 上设外观对离屏缓存绘制不生效
+final class AppearBox: NSView {
+    var forced: NSAppearance?
+    override var effectiveAppearance: NSAppearance { forced ?? super.effectiveAppearance }
+}
+
+
 @MainActor
+
 final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var statusItem: NSStatusItem!
     private let popover = NSPopover()
@@ -118,6 +127,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         if CommandLine.arguments.contains("--demo-context") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
                 self?.showContextPopover()
+            }
+        }
+
+        // 只给验收用：把左键面板离屏渲染成 PNG，渲完就退出（锁屏时也能看真实排版）
+        if let idx = CommandLine.arguments.firstIndex(of: "--render-panel"),
+           CommandLine.arguments.count > idx + 1 {
+            let path = CommandLine.arguments[idx + 1]
+            let light = CommandLine.arguments.contains("--light")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
+                guard let self else { return }
+                let scheme: ColorScheme = light ? .light : .dark
+                let host = NSHostingView(rootView:
+                    PanelView(model: self.model).environment(\.colorScheme, scheme))
+                let size = host.fittingSize
+                let box = AppearBox(frame: NSRect(origin: .zero, size: size))
+                box.forced = NSAppearance(named: light ? .aqua : .darkAqua)
+                host.frame = NSRect(origin: .zero, size: size)
+                box.addSubview(host)
+                box.layoutSubtreeIfNeeded()
+                host.layoutSubtreeIfNeeded()
+                if let rep = box.bitmapImageRepForCachingDisplay(in: box.bounds) {
+                    box.cacheDisplay(in: box.bounds, to: rep)
+                    if let data = rep.representation(using: .png, properties: [:]) {
+                        try? data.write(to: URL(fileURLWithPath: path))
+                        print("panel \(Int(size.width))x\(Int(size.height)) -> \(path)")
+                    }
+                }
+                exit(0)
             }
         }
 

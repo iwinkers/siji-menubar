@@ -88,6 +88,13 @@ enum Fmt {
         return "\(seconds) 秒"
     }
 
+    /// 星期短名：一、二、三、四、五、六、日（周一起）
+    static func weekdayShort(_ date: Date) -> String {
+        let names = ["日", "一", "二", "三", "四", "五", "六"]
+        let w = Calendar.current.component(.weekday, from: date)
+        return names[((w - 1) % 7 + 7) % 7]
+    }
+
     /// 农历：如「农历冬月初九」
     static func lunar(_ date: Date) -> String {
         var cal = Calendar(identifier: .chinese)
