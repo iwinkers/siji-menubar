@@ -7,6 +7,7 @@ import Combine
 final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var statusItem: NSStatusItem!
     private let popover = NSPopover()
+    private var cachedSunKey = ""
     private var menuTicker: Timer?
     private var cachedSymbolName: String?
     private var cachedSymbolSize: Double?
@@ -130,7 +131,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let cal = Calendar.current
         let tomorrow = cal.startOfDay(for: reference.addingTimeInterval(86_400))
         let midnight = max(1, tomorrow.timeIntervalSince(reference) + 0.5)
-        return min(midnight, max(1, remain + 0.5))
+        return min(midnight, max(1, remain + 0.5), 60)   // 太阳高度光点每分钟走一格
     }
 
     private func scheduleMenuBarRefresh() {
@@ -181,12 +182,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let font = NSFont.systemFont(ofSize: model.menuBarFontSize, weight: .regular)
         if button.font?.pointSize != font.pointSize { button.font = font }
         let title = model.menuBarTitle()
-        if button.title != title {
+        let sky = model.sky
+        let sunKey = SunArc.stamp(now: model.now, sunrise: sky.sunrise, sunset: sky.sunset)
+        if button.title != title || sunKey != cachedSunKey {
             button.attributedTitle = menuBarAttributedTitle(font: font)
+            cachedSunKey = sunKey
         }
         let word = words.currentWord
-        let tip = "\(word.w)  \(word.us)\n\(word.m)"
+        let tip = "\(word.w)  \(word.us)\n\(word.m)\n\(sunTip())"
         if button.toolTip != tip { button.toolTip = tip }
+    }
+
+    /// 鼠标悬停提示里那行太阳数据
+    private func sunTip() -> String {
+        let sky = model.sky
+        let alt = Sky.sunAltitude(at: model.now)
+        let fmt = DateFormatter()
+        fmt.dateFormat = "HH:mm"
+        let rise = sky.sunrise.map { fmt.string(from: $0) } ?? "--:--"
+        let set = sky.sunset.map { fmt.string(from: $0) } ?? "--:--"
+        return String(format: "太阳高度 %.1f° · 日出 %@ · 日落 %@", alt, rise, set)
     }
 
     /// 菜单栏标题：节气 ·（实时月相图标）月相 · 单词 · 成语
@@ -199,6 +214,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             out.append(NSAttributedString(string: text, attributes: attrs))
         }
         if let term = parts.term { append(term) }
+        if model.sky.sunrise != nil || model.sky.sunset != nil {
+            if out.length > 0 { out.append(NSAttributedString(string: " · ", attributes: attrs)) }
+            let h = max(11, font.pointSize + 0.5)
+            let arc = SunArc.image(width: 26, height: h, sunrise: model.sky.sunrise,
+                                   sunset: model.sky.sunset, now: model.now,
+                                   lit: NSColor.labelColor)
+            let attachment = NSTextAttachment()
+            attachment.image = arc
+            attachment.bounds = CGRect(x: 0, y: font.descender + 0.6, width: 26, height: h)
+            out.append(NSAttributedString(attachment: attachment))
+        }
         if let phase = parts.phase {
             if out.length > 0 { out.append(NSAttributedString(string: " · ", attributes: attrs)) }
             let side = max(12.5, font.pointSize + 1.5)

@@ -91,6 +91,36 @@ enum Sky {
                 localDate(minutesUTC: setMinutesUTC, on: day, calendar: calendar))
     }
 
+    /// 太阳赤经/赤纬（度）
+    static func sunEquatorial(at date: Date) -> (ra: Double, dec: Double) {
+        let jd = julianDay(date)
+        let t = (jd - 2451545.0) / 36525.0
+        let l0 = fmod(280.46646 + t * (36000.76983 + t * 0.0003032), 360)
+        let m = 357.52911 + t * (35999.05029 - 0.0001537)
+        let mRad = radians(m)
+        let c = sin(mRad) * (1.914602 - t * (0.004817 + t * 0.000014))
+            + sin(2 * mRad) * (0.019993 - t * 0.000101)
+            + sin(3 * mRad) * 0.000289
+        let trueLong = l0 + c
+        let omega = 125.04 - 1934.136 * t
+        let lambda = trueLong - 0.00569 - 0.00478 * sin(radians(omega))
+        let meanObliq = 23 + (26 + (21.448 - t * (46.815 + t * (0.00059 - t * 0.001813))) / 60) / 60
+        let obliq = meanObliq + 0.00256 * cos(radians(omega))
+        let dec = degrees(asin(sin(radians(obliq)) * sin(radians(lambda))))
+        var ra = degrees(atan2(cos(radians(obliq)) * sin(radians(lambda)), cos(radians(lambda))))
+        if ra < 0 { ra += 360 }
+        return (ra, dec)
+    }
+
+    /// 太阳高度角（度），地平线以下为负
+    static func sunAltitude(at date: Date) -> Double {
+        let (ra, dec) = sunEquatorial(at: date)
+        let hourAngle = radians(localSiderealTime(at: date) - ra)
+        let lat = radians(SkyToday.latitude)
+        let d = radians(dec)
+        return degrees(asin(sin(lat) * sin(d) + cos(lat) * cos(d) * cos(hourAngle)))
+    }
+
     // MARK: - 月亮
 
     /// 10 分钟步进扫一遍当天，找月亮高度穿过地平线的时刻
