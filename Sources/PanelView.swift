@@ -363,8 +363,9 @@ struct PanelView: View {
                     .font(.system(size: 10.5, weight: .bold, design: .rounded))
                     .foregroundStyle(.secondary)
                 Spacer()
-                Text(Fmt.lunar(model.now))
+                Text(newYearEveText)
                     .font(.system(size: 9.5, weight: .medium, design: .rounded))
+                    .monospacedDigit()
                     .foregroundStyle(.tertiary)
             }
             HStack(spacing: 5) {
@@ -399,6 +400,13 @@ struct PanelView: View {
                 }
             }
         }
+    }
+
+    /// 大年三十倒计时：离过年还有多久一眼能看到
+    private var newYearEveText: String {
+        guard let days = Fmt.daysToNewYearEve(from: model.now) else { return "农历年倒计时不可用" }
+        if days <= 0 { return "今天就是大年三十" }
+        return "离大年三十还有 \(days) 天"
     }
 
     // MARK: - 十二时辰（接在二十四节气之后）

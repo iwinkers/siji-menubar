@@ -88,6 +88,29 @@ enum Fmt {
         return "\(seconds) 秒"
     }
 
+    /// 下一个农历正月初一（春节）。逐步比对农历月份与日，只走 400 天，性能无压力
+    static func nextLunarNewYear(after date: Date) -> Date? {
+        var lunar = Calendar(identifier: .chinese)
+        lunar.timeZone = .current
+        let greg = Calendar.current
+        var d = greg.startOfDay(for: date)
+        for _ in 0..<400 {
+            let c = lunar.dateComponents([.month, .day], from: d)
+            if c.month == 1, c.day == 1 { return d }
+            guard let next = greg.date(byAdding: .day, value: 1, to: d) else { return nil }
+            d = next
+        }
+        return nil
+    }
+
+    /// 离大年三十还有几天（除夕 = 春节前一天，按自然日算，今天为 0）
+    static func daysToNewYearEve(from date: Date) -> Int? {
+        let greg = Calendar.current
+        guard let spring = nextLunarNewYear(after: date),
+              let eve = greg.date(byAdding: .day, value: -1, to: spring) else { return nil }
+        return greg.dateComponents([.day], from: greg.startOfDay(for: date), to: eve).day
+    }
+
     /// 星期短名：一、二、三、四、五、六、日（周一起）
     static func weekdayShort(_ date: Date) -> String {
         let names = ["日", "一", "二", "三", "四", "五", "六"]
