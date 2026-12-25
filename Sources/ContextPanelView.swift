@@ -19,7 +19,8 @@ struct ContextPanelView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             // 原来「今日单词」点开是二级菜单，现在直接同步，功能照旧
-            menuRow("sync", title: "同步今日单词") { dismiss(); app.syncWordsTapped() }
+            menuRow("sync", title: "同步今日单词",
+                    note: words.isSyncedToday ? "（已同步）" : "（需登录）") { dismiss(); app.syncWordsTapped() }
 
             separator
 
@@ -58,7 +59,7 @@ struct ContextPanelView: View {
 
     // MARK: - 行
 
-    private func menuRow(_ id: String, title: String, check: Bool? = nil,
+    private func menuRow(_ id: String, title: String, check: Bool? = nil, note: String? = nil,
                          shortcut: String? = nil, enabled: Bool = true,
                          action: @escaping () -> Void) -> some View {
         HStack(spacing: 3) {
@@ -72,6 +73,9 @@ struct ContextPanelView: View {
             .frame(width: gutter, height: 16)
 
             Text(title).font(.system(size: 13))
+            if let note {
+                Text(note).font(.system(size: 12.5)).foregroundStyle(.secondary)
+            }
             Spacer(minLength: 4)
             if let shortcut {
                 Text(shortcut).font(.system(size: 12.5)).foregroundStyle(.secondary)
