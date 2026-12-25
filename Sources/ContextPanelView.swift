@@ -8,7 +8,6 @@ struct ContextPanelView: View {
     @ObservedObject var words: WordsModel
     var dismiss: () -> Void
 
-    @State private var showWords = false
     @State private var hovered: String?
 
     private let width: CGFloat = 180
@@ -19,16 +18,8 @@ struct ContextPanelView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            menuRow("words", title: "今日单词", chevron: true) {
-                withAnimation(.easeOut(duration: 0.12)) { showWords.toggle() }
-            }
-
-            if showWords {
-                subRow("当前：\(words.currentWord.w)", enabled: false) {}
-                subRow("换一个") { app.nextWordTapped(); dismiss() }
-                subRow("同步今日单词（登录）") { dismiss(); app.syncWordsTapped() }
-                subRow("在网站中打开") { dismiss(); app.openWordsSite() }
-            }
+            // 原来「今日单词」点开是二级菜单，现在直接同步，功能照旧
+            menuRow("sync", title: "同步今日单词") { dismiss(); app.syncWordsTapped() }
 
             separator
 
@@ -67,7 +58,7 @@ struct ContextPanelView: View {
 
     // MARK: - 行
 
-    private func menuRow(_ id: String, title: String, check: Bool? = nil, chevron: Bool = false,
+    private func menuRow(_ id: String, title: String, check: Bool? = nil,
                          shortcut: String? = nil, enabled: Bool = true,
                          action: @escaping () -> Void) -> some View {
         HStack(spacing: 3) {
@@ -85,12 +76,6 @@ struct ContextPanelView: View {
             if let shortcut {
                 Text(shortcut).font(.system(size: 12.5)).foregroundStyle(.secondary)
             }
-            if chevron {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                    .rotationEffect(.degrees(showWords ? 90 : 0))
-            }
         }
         .foregroundStyle(enabled ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
         .padding(.leading, leading)
@@ -105,19 +90,6 @@ struct ContextPanelView: View {
         .onHover { inside in
             if inside { hovered = id } else if hovered == id { hovered = nil }
         }
-        .onTapGesture { if enabled { action() } }
-    }
-
-    private func subRow(_ title: String, enabled: Bool = true, action: @escaping () -> Void) -> some View {
-        HStack(spacing: 0) {
-            Text(title).font(.system(size: 13))
-            Spacer(minLength: 0)
-        }
-        .foregroundStyle(enabled ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tertiary))
-        .padding(.leading, leading + gutter + 22)
-        .padding(.trailing, trailing)
-        .frame(height: 22)
-        .contentShape(Rectangle())
         .onTapGesture { if enabled { action() } }
     }
 
