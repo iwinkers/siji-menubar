@@ -690,15 +690,28 @@ final class AppModel: ObservableObject {
         }
         try? fm.removeItem(at: backup)
         try? fm.removeItem(at: dmg)
+        // 万一这份 DMG 是浏览器下载的，包里会带隔离标记，装完就打不开：顺手清掉
+        _ = run("/usr/bin/xattr", ["-dr", "com.apple.quarantine", dest.path])
         return true
     }
 
-    /// 新版已换到「应用程序」：本轮退出，1 秒后重新拉起（路径取当前 bundle，别再写死旧名）
+    /// 新版已换到「应用程序」：等本进程真的退出，再让系统把新的一版拉起来。
+    /// 原来固定 sleep 1 秒会跟「单实例」判断抢跑——新实例起来时旧实例还在，
+    /// 新实例就把自己退掉，旧实例随后也退出，看起来就是「更新完 App 没了」。
     func relaunch() {
         let path = Bundle.main.bundleURL.path
+        let pid = ProcessInfo.processInfo.processIdentifier
+        let script = """
+        i=0
+        while kill -0 \(pid) 2>/dev/null && [ $i -lt 200 ]; do sleep 0.1; i=$((i+1)); done
+        sleep 0.4
+        /usr/bin/open "\(path)"
+        """
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
-        p.arguments = ["-c", "sleep 1; /usr/bin/open \"\(path)\""]
+        p.arguments = ["-c", script]
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = FileHandle.nullDevice
         try? p.run()
         NSApp.terminate(nil)
     }

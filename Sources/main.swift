@@ -58,15 +58,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         if !CommandLine.arguments.contains(where: { $0.hasPrefix("--") }) {
             LaunchAtLogin.repairIfNeeded()
         }
-        // 单实例：开机自启或手动重复打开时，launchd 可能再拉一份，这里让后来的直接退出
+        // 单实例：开机自启或手动重复打开时，launchd 可能再拉一份，这里让后来的直接退出。
+        // 刚更新完那一秒，旧实例还在退出路上，先等一下再判定，别把刚拉起来的新实例也退掉。
         if let bundleID = Bundle.main.bundleIdentifier {
             let me = ProcessInfo.processInfo.processIdentifier
-            let others = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
-                .filter { $0.processIdentifier != me }
-            if let other = others.first {
-                other.activate(options: [])
-                NSApp.terminate(nil)
-                return
+            func otherInstance() -> NSRunningApplication? {
+                NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+                    .first { $0.processIdentifier != me }
+            }
+            var waited = 0
+            while let other = otherInstance(), waited < 15 {
+                if waited == 14 {
+                    other.activate(options: [])
+                    NSApp.terminate(nil)
+                    return
+                }
+                RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+                waited += 1
             }
         }
 
@@ -1341,6 +1349,21 @@ MainActor.assumeIsolated {
 
     if CommandLine.arguments.contains("--auto-update-once") {
         delegate.runAutoUpdateOnce()
+        app.run()
+    }
+
+    if let index = CommandLine.arguments.firstIndex(of: "--selftest-install"), index + 1 < CommandLine.arguments.count {
+        // 自检：拿一个本地 DMG 走一遍「安装 → 退出 → 重新拉起」，用来核对更新后能不能自动回来
+        let dmg = CommandLine.arguments[index + 1]
+        print("selftest-install: dmg=\(dmg)")
+        // 等 App 真正跑起来再装，否则 NSApp 还没 run，终止/重启那步不会生效
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+            delegate.model.installUpdate(from: URL(string: "https://example.invalid/none.dmg")!,
+                                         version: "selftest") { outcome in
+                print("selftest-install: outcome=\(outcome)")
+                if outcome != .installed { exit(3) }
+            }
+        }
         app.run()
     }
 
