@@ -1508,4 +1508,5 @@ func showTestWindow() {
     win.makeKeyAndOrderFront(nil)
     NSApp.activate(ignoringOtherApps: true)
     TestWindowKeeper.shared.window = win
+
 }
