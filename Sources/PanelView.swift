@@ -34,6 +34,8 @@ struct PanelView: View {
             }
             if let snap = model.snapshot, let focus = model.focused {
                 header(snap: snap, focus: focus)
+                // 本周农历挪到节气释义上面：一眼先看到这一周，再读节气
+                weekStrip(snap: snap)
                 detail(focus: focus)
                 SkyCard(sky: model.sky,
                         now: model.now,
@@ -42,7 +44,6 @@ struct PanelView: View {
                 nextCard(next: snap.next)
                 grid(snap: snap)
                 shichenStrip(snap: snap)
-                weekStrip(snap: snap)
             } else {
                 Text("节气数据暂不可用（支持 1950–2100 年）")
                     .font(.system(size: 12, design: .rounded))
