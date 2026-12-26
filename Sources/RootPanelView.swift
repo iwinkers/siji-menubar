@@ -84,6 +84,8 @@ struct RootPanelView: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        .focusable(false)
+        .focusEffectDisabled()
         .background {
             if on {
                 selectedPill
