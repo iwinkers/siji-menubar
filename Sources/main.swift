@@ -1344,6 +1344,42 @@ MainActor.assumeIsolated {
     }
 
     if CommandLine.arguments.contains("--test-window") {
+        if CommandLine.arguments.contains("--demo-events") {
+            let cal = Calendar.current
+            func at(_ day: Int, _ hour: Int, _ minute: Int) -> Date {
+                var c = cal.dateComponents([.year, .month], from: Date())
+                c.day = day; c.hour = hour; c.minute = minute
+                return cal.date(from: c) ?? Date()
+            }
+            CalendarBridge.demoMonthDots = [
+                1: ["#2E5AAC"], 2: ["#2E5AAC", "#3F7CBF"], 3: ["#2B4E8C"], 4: ["#3F7CBF"],
+                5: ["#2E5AAC", "#3F7CBF"], 6: ["#3F7CBF"], 7: ["#8E44AD"], 9: ["#2B4E8C"],
+                10: ["#2B4E8C"], 11: ["#2B4E8C"], 12: ["#3F7CBF"], 13: ["#2B4E8C"],
+                14: ["#2B4E8C"], 15: ["#2B4E8C"], 17: ["#8E44AD"], 18: ["#2B4E8C"],
+                19: ["#2B4E8C"], 20: ["#2B4E8C"], 21: ["#2B4E8C"],
+                22: ["#8E44AD", "#5D4037"], 23: ["#2B4E8C"], 24: ["#5D4037"],
+                25: ["#5D4037", "#5D4037"], 26: ["#2B4E8C"], 27: ["#2B4E8C"],
+                29: ["#2B4E8C"], 30: ["#2B4E8C"], 31: ["#2B4E8C", "#5D4037"]
+            ]
+            CalendarBridge.demoEventsByDay = [
+                22: [
+                    .init(id: "d22a", title: "交接班会", calendarTitle: "工作",
+                          location: "车站会议室", start: at(22, 18, 30),
+                          end: at(22, 18, 45), allDay: false, colorHex: "#5D4037",
+                          travelSeconds: 15 * 60),
+                    .init(id: "d22b", title: "女儿幼儿园家长会", calendarTitle: "家庭",
+                          location: "阳光幼儿园", start: at(22, 15, 0),
+                          end: at(22, 16, 30), allDay: false, colorHex: "#8E44AD",
+                          travelSeconds: 20 * 60)
+                ],
+                27: [
+                    .init(id: "d27a", title: "夜班", calendarTitle: "工作",
+                          location: "檀渎（在建）2号线", start: at(27, 19, 0),
+                          end: at(27, 23, 59), allDay: false, colorHex: "#2B4E8C",
+                          travelSeconds: 25 * 60)
+                ]
+            ]
+        }
         showTestWindow()
         app.run()
     }

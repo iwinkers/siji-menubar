@@ -15,6 +15,8 @@ struct CalendarPanelView: View {
     /// 鼠标悬停及刚被点掉的那条，用来给圆圈做反馈
     @State private var hoveredReminder: String?
     @State private var completing: Set<String> = []
+    /// 点选的那一天；nil 表示就是今天
+    @State private var selectedDay: Date?
 
     /// 参考图的朱红／砖红，不做成系统蓝，和节气页区分开
     private let seal = Color(red: 0.85, green: 0.30, blue: 0.24)
@@ -39,6 +41,7 @@ struct CalendarPanelView: View {
             reloadReminders()
         }
         .onChange(of: dayKey) { _ in
+            selectedDay = nil
             reloadEvents()
             reloadReminders()
         }
@@ -123,51 +126,80 @@ struct CalendarPanelView: View {
         }
     }
 
-    /// 一格：数字（今天套朱红实心圆）+ 下面一排小圆点，点的颜色取当天日程所在日历的色
+    /// 一格：数字（今天套朱红实心圆，点选的那天套一道朱红细圈）+ 下面一排小圆点，
+    /// 点的颜色取当天日程所在日历的色；点一下就把下方的日程切成那一天
     private func cell(_ day: Int?) -> some View {
-        let isToday = day.map { calendar.isDate(DateComponents(calendar: calendar,
-                                                               year: calendar.component(.year, from: today),
-                                                               month: calendar.component(.month, from: today),
-                                                               day: $0).date ?? today, inSameDayAs: today) } ?? false
+        let date = day.flatMap { dateForDay($0) }
+        let isToday = date.map { calendar.isDate($0, inSameDayAs: today) } ?? false
+        let isSelected = date.map { calendar.isDate($0, inSameDayAs: activeDay) } ?? false
         let dots = day.flatMap { monthDots[$0] } ?? []
-        return VStack(spacing: 3) {
-            ZStack {
-                if let day {
+        return Button {
+            guard let date else { return }
+            withAnimation(.easeOut(duration: 0.16)) {
+                selectedDay = calendar.isDate(date, inSameDayAs: today) ? nil : date
+            }
+            reloadEvents()
+        } label: {
+            VStack(spacing: 3) {
+                ZStack {
                     if isToday {
                         Circle()
                             .fill(seal)
                             .frame(width: 29, height: 29)
-                        Text("\(day)")
+                        Text("\(day ?? 0)")
                             .font(.system(size: 14, weight: .bold, design: .rounded))
                             .foregroundStyle(.white)
-                    } else {
+                    } else if let day {
+                        if isSelected {
+                            Circle()
+                                .fill(seal.opacity(scheme == .dark ? 0.22 : 0.12))
+                                .frame(width: 29, height: 29)
+                            Circle()
+                                .strokeBorder(seal.opacity(0.75), lineWidth: 1.3)
+                                .frame(width: 29, height: 29)
+                        }
                         Text("\(day)")
-                            .font(.system(size: 14, weight: .medium, design: .rounded))
-                            .foregroundStyle(Color.primary.opacity(0.88))
+                            .font(.system(size: 14, weight: isSelected ? .bold : .medium, design: .rounded))
+                            .foregroundStyle(isSelected ? seal : Color.primary.opacity(0.88))
                             .monospacedDigit()
                     }
                 }
-            }
-            .frame(height: 29)
-            HStack(spacing: 3) {
-                ForEach(Array(dots.prefix(4).enumerated()), id: \.offset) { _, hex in
-                    Circle()
-                        .fill(Color(nsColor: NSColor(hex: hex) ?? .systemBlue))
-                        .frame(width: 4.5, height: 4.5)
+                .frame(height: 29)
+                HStack(spacing: 3) {
+                    ForEach(Array(dots.prefix(4).enumerated()), id: \.offset) { _, hex in
+                        Circle()
+                            .fill(Color(nsColor: NSColor(hex: hex) ?? .systemBlue))
+                            .frame(width: 4.5, height: 4.5)
+                    }
                 }
+                .frame(height: 5)
             }
-            .frame(height: 5)
+            .frame(maxWidth: .infinity)
+            .frame(height: 37)
+            .contentShape(Rectangle())
         }
-        .frame(height: 37)
+        .buttonStyle(.plain)
+        .focusable(false)
+        .focusEffectDisabled()
+        .disabled(day == nil)
     }
 
+    private func dateForDay(_ day: Int) -> Date? {
+        DateComponents(calendar: calendar,
+                       year: calendar.component(.year, from: today),
+                       month: calendar.component(.month, from: today),
+                       day: day).date
+    }
 
     // MARK: - 今日日程
 
+    /// 当前查看的是哪一天：默认今天
+    private var activeDay: Date { selectedDay ?? today }
+
     private func reloadEvents() {
-        events = CalendarBridge.shared.todayEvents()
+        events = CalendarBridge.shared.events(on: activeDay)
         monthDots = CalendarBridge.shared.monthEventDots(for: today)
-        hasAccess = CalendarBridge.shared.hasAccess || CalendarBridge.demoOverride != nil
+        hasAccess = CalendarBridge.shared.hasAccess || CalendarBridge.demoOverride != nil || CalendarBridge.demoEventsByDay != nil
     }
 
     /// 跨过 0 点就换一批「今天」
@@ -358,12 +390,21 @@ struct CalendarPanelView: View {
         return f.string(from: due)
     }
 
+    private var scheduleTitle: String {
+        if calendar.isDate(activeDay, inSameDayAs: today) { return "今日日程" }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "zh_CN")
+        f.dateFormat = "M月d日"
+        let weekday = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"][calendar.component(.weekday, from: activeDay) - 1]
+        return f.string(from: activeDay) + " " + weekday
+    }
+
     private var scheduleSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                Text("今日日程")
+                Text(scheduleTitle)
                     .font(.system(size: 11.5, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(calendar.isDate(activeDay, inSameDayAs: today) ? .secondary : seal.opacity(0.9))
                 Spacer(minLength: 0)
                 Text(hasAccess ? "\(events.count) 项" : "未授权")
                     .font(.system(size: 10, weight: .medium, design: .rounded))
@@ -371,7 +412,8 @@ struct CalendarPanelView: View {
             }
 
             if events.isEmpty {
-                Text(hasAccess ? "今天没有日程" : "在菜单里点「授权读取日历」后显示今天的日程")
+                Text(hasAccess ? (calendar.isDate(activeDay, inSameDayAs: today) ? "今天没有日程" : "这天没有日程")
+                            : "在菜单里点「授权读取日历」后显示日程")
                     .font(.system(size: 11.5, design: .rounded))
                     .foregroundStyle(.tertiary)
                     .frame(maxWidth: .infinity, alignment: .leading)

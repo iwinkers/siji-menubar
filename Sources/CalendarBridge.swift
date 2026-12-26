@@ -88,11 +88,20 @@ final class CalendarBridge {
     /// 离屏渲染验收用的假提醒
     static var demoReminders: [TodayReminder]?
 
-    func todayEvents() -> [TodayEvent] {
-        if let demo = Self.demoOverride { return demo }
+    /// 验收用的「按天」假日程：键是几号
+    static var demoEventsByDay: [Int: [TodayEvent]]?
+
+    func todayEvents() -> [TodayEvent] { events(on: Date()) }
+
+    /// 任意一天的日程（年轮页点某一天时用），字段与 todayEvents 相同
+    func events(on day: Date) -> [TodayEvent] {
+        if let byDay = Self.demoEventsByDay {
+            return byDay[Calendar.current.component(.day, from: day)] ?? []
+        }
+        if let demo = Self.demoOverride, Calendar.current.isDate(day, inSameDayAs: Date()) { return demo }
         guard hasAccess else { return [] }
         let cal = Calendar.current
-        let start = cal.startOfDay(for: Date())
+        let start = cal.startOfDay(for: day)
         guard let end = cal.date(byAdding: .day, value: 1, to: start) else { return [] }
         let predicate = store.predicateForEvents(withStart: start, end: end, calendars: nil)
         let items = store.events(matching: predicate).map { event -> TodayEvent in
