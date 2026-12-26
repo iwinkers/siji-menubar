@@ -35,6 +35,7 @@ struct TidePanelView: View {
             header
             chartCard
             moonCard
+            ShichenStrip(now: isToday ? now : nil, accent: accent)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 16)

@@ -15,7 +15,6 @@ private extension Season {
 struct PanelView: View {
     @ObservedObject var model: AppModel
     @State private var hover: Int?
-    @State private var hoverShichen: Int?
     @State private var hoverDay: Int?
     @Environment(\.colorScheme) private var scheme
 
@@ -39,7 +38,6 @@ struct PanelView: View {
                 detail(focus: focus)
                 nextCard(next: snap.next)
                 grid(snap: snap)
-                shichenStrip(snap: snap)
             } else {
                 Text("节气数据暂不可用（支持 1950–2100 年）")
                     .font(.system(size: 12, design: .rounded))
@@ -404,54 +402,6 @@ struct PanelView: View {
         guard let days = Fmt.daysToNewYearEve(from: model.now) else { return "农历年倒计时不可用" }
         if days <= 0 { return "今天就是大年三十" }
         return "离大年三十还有 \(days) 天"
-    }
-
-    // MARK: - 十二时辰（接在二十四节气之后）
-
-    private func shichenStrip(snap: (current: TermMoment, next: TermMoment)) -> some View {
-        let accent = ink(snap.current.info.season.accent)
-        let current = Shichen.index(at: model.now)
-        let columns = Array(repeating: GridItem(.flexible(), spacing: 5), count: 6)
-        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
-
-        return VStack(alignment: .leading, spacing: 7) {
-            HStack {
-                Text("十二时辰")
-                    .font(.system(size: 10.5, weight: .bold, design: .rounded))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Text(Shichen.range(at: current))
-                    .font(.system(size: 9.5, weight: .medium, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(.tertiary)
-            }
-            LazyVGrid(columns: columns, spacing: 5) {
-                ForEach(0..<12, id: \.self) { idx in
-                    let isCurrent = idx == current
-                    Text(Shichen.names[idx])
-                        .font(.system(size: 11.5,
-                                      weight: isCurrent ? .bold : .medium,
-                                      design: .rounded))
-                        .foregroundStyle(isCurrent ? accent : Color.primary.opacity(0.86))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
-                        .frame(maxWidth: .infinity, minHeight: 26)
-                        .background(
-                            shape.fill(accent.opacity(hoverShichen == idx ? 0.22
-                                                      : (isCurrent ? 0.18 : 0.09)))
-                        )
-                        .overlay(
-                            shape.strokeBorder(accent.opacity(isCurrent ? 0.5 : 0), lineWidth: 1.2)
-                        )
-                        .contentShape(shape)
-                        .onHover { inside in
-                            if inside { hoverShichen = idx }
-                            else if hoverShichen == idx { hoverShichen = nil }
-                        }
-                        .help("\(Shichen.names[idx]) · \(Shichen.range(at: idx))")
-                }
-            }
-        }
     }
 
     // MARK: - 二十四节气（按四季分组）
