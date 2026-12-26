@@ -1343,6 +1343,11 @@ MainActor.assumeIsolated {
         app.run()
     }
 
+    if CommandLine.arguments.contains("--test-window") {
+        showTestWindow()
+        app.run()
+    }
+
     if let index = CommandLine.arguments.firstIndex(of: "--render-root"), index + 1 < CommandLine.arguments.count {
         let tab = CommandLine.arguments.count > index + 2 ? CommandLine.arguments[index + 2] : "节气"
         renderRootPanel(to: CommandLine.arguments[index + 1], tab: tab)
@@ -1472,4 +1477,29 @@ func selftestComplete(to path: String) {
     if let after { try? store.remove(after, commit: true) }
     let gone = store.calendarItem(withIdentifier: id) as? EKReminder
     emit("cleaned -> \(gone == nil)")
+}
+
+
+// MARK: - 真窗口自检（Liquid Glass 这类材质只能截真窗口才看得到）
+
+@MainActor
+func showTestWindow() {
+    UserDefaults.standard.set("年轮", forKey: "panelTab")
+    let appModel = AppModel()
+    let wordModel = WordsModel()
+    let host = NSHostingView(rootView: RootPanelView(model: appModel, words: wordModel))
+    if CommandLine.arguments.contains("--dark") {
+        NSApp.appearance = NSAppearance(named: .darkAqua)
+        host.appearance = NSAppearance(named: .darkAqua)
+    }
+    let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 384, height: 1010),
+                       styleMask: [.titled, .fullSizeContentView, .closable],
+                       backing: .buffered, defer: false)
+    win.titlebarAppearsTransparent = true
+    win.titleVisibility = .hidden
+    win.isMovableByWindowBackground = false
+    win.contentView = host
+    win.setFrameTopLeftPoint(NSPoint(x: 240, y: (NSScreen.main?.frame.height ?? 900) - 80))
+    win.makeKeyAndOrderFront(nil)
+    NSApp.activate(ignoringOtherApps: true)
 }
