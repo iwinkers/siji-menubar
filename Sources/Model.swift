@@ -97,13 +97,17 @@ final class DownloadDelegate: NSObject, URLSessionDownloadDelegate {
 final class AppModel: ObservableObject {
     @Published var now: Date = Date()
 
-    /// 当天的日月数据（日出日落、月出月落、月相），按天缓存
-    private var skyCache: (day: Date, sky: SkyToday)?
+    /// 当天的日月数据（日出日落、月出月落、月相），按「天 + 位置」缓存
+    private var skyCache: (day: Date, lat: Double, lon: Double, sky: SkyToday)?
     var sky: SkyToday {
         let day = Calendar.current.startOfDay(for: now)
-        if let cache = skyCache, cache.day == day { return cache.sky }
-        let value = Sky.today(now)
-        skyCache = (day, value)
+        let spot = Place.shared.spot
+        if let cache = skyCache, cache.day == day,
+           cache.lat == spot.lat, cache.lon == spot.lon {
+            return cache.sky
+        }
+        let value = Sky.today(now, latitude: spot.lat, longitude: spot.lon)
+        skyCache = (day, spot.lat, spot.lon, value)
         return value
     }
     @Published var selectedIndex: Int?

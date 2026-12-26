@@ -4,6 +4,7 @@ import SwiftUI
 /// 高低潮点、日出日落竖线、当前时刻的红点都在这张图上，可左右翻日。
 struct TidePanelView: View {
     @ObservedObject var model: AppModel
+    @ObservedObject private var place = Place.shared
     /// 验收用：固定「现在」，不受面板节拍影响
     var fixedNow: Date? = nil
     @State private var offset = 0
@@ -18,7 +19,11 @@ struct TidePanelView: View {
             ?? calendar.startOfDay(for: now)
     }
 
-    private var tide: Tide.Day { Tide.day(shownDay, calendar: calendar) }
+    private var tide: Tide.Day {
+        Tide.day(shownDay, calendar: calendar,
+                 sunLatitude: place.spot.lat,
+                 sunLongitude: place.spot.lon)
+    }
 
     private var isToday: Bool { calendar.isDate(shownDay, inSameDayAs: now) }
 
@@ -34,7 +39,7 @@ struct TidePanelView: View {
         VStack(alignment: .leading, spacing: 10) {
             header
             chartCard
-            moonCard
+            sunMoonCard
             ShichenStrip(now: isToday ? now : nil, accent: accent)
             Spacer(minLength: 0)
         }
@@ -42,7 +47,10 @@ struct TidePanelView: View {
         .padding(.top, 6)
         .padding(.bottom, 12)
         .frame(width: 384)
-        .onAppear { if fixedNow == nil { model.startTicking() } }
+        .onAppear {
+            place.refresh()
+            if fixedNow == nil { model.startTicking() }
+        }
         .onDisappear { if fixedNow == nil { model.stopTicking() } }
     }
 
@@ -159,40 +167,59 @@ struct TidePanelView: View {
         )
     }
 
-    /// 日月的点位：和潮汐同一站（舟山沈家门），标题里把地点写出来
-    private var skyTide: SkyToday {
+    /// 日月按「当前位置」算，标题里把地名写出来
+    private var skyLocal: SkyToday {
         Sky.today(shownDay.addingTimeInterval(12 * 3600),
                   calendar: calendar,
-                  latitude: Tide.latitude,
-                  longitude: Tide.longitude)
+                  latitude: place.spot.lat,
+                  longitude: place.spot.lon)
     }
 
-    // MARK: - 月出月落（日出日落在上面的图卡底部）
+    // MARK: - 日出日落 / 月出月落（按当前位置）
 
-    private var moonCard: some View {
-        let sky = skyTide
+    private var sunMoonCard: some View {
+        let sky = skyLocal
         return VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 4) {
-                Image(systemName: "location.fill")
+                Image(systemName: place.spot.fromDevice ? "location.fill" : "location.slash")
                     .font(.system(size: 8.5, weight: .semibold))
                     .foregroundStyle(accent.opacity(0.85))
                 Text("日出月落")
                     .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                     .foregroundStyle(.secondary)
-                Text(Tide.stationName)
+                Text(place.spot.name)
                     .font(.system(size: 10, weight: .regular, design: .rounded))
                     .foregroundStyle(.tertiary)
                 Spacer(minLength: 0)
             }
 
-            HStack(spacing: 0) {
-                moonItem("moonrise.fill", "月出", sky.moonrise)
-                Spacer(minLength: 8)
-                moonItem("moonset.fill", "月落", sky.moonset)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+            VStack(spacing: 0) {
+                HStack(spacing: 0) {
+                    timeItem("sunrise.fill", "日出", sky.sunrise,
+                             Color(red: 0.95, green: 0.63, blue: 0.18))
+                    Spacer(minLength: 8)
+                    timeItem("sunset.fill", "日落", sky.sunset,
+                             Color(red: 0.95, green: 0.63, blue: 0.18))
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+                .padding(.horizontal, 11)
+                .padding(.vertical, 8)
+
+                Divider()
+                    .opacity(0.45)
+                    .padding(.horizontal, 10)
+
+                HStack(spacing: 0) {
+                    timeItem("moonrise.fill", "月出", sky.moonrise,
+                             Color(red: 0.51, green: 0.44, blue: 0.82))
+                    Spacer(minLength: 8)
+                    timeItem("moonset.fill", "月落", sky.moonset,
+                             Color(red: 0.51, green: 0.44, blue: 0.82))
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+                .padding(.horizontal, 11)
+                .padding(.vertical, 8)
             }
-            .padding(.horizontal, 11)
-            .padding(.vertical, 8)
             .background(
                 RoundedRectangle(cornerRadius: 13, style: .continuous)
                     .fill(Color.primary.opacity(0.05))
@@ -200,11 +227,11 @@ struct TidePanelView: View {
         }
     }
 
-    private func moonItem(_ icon: String, _ title: String, _ date: Date?) -> some View {
+    private func timeItem(_ icon: String, _ title: String, _ date: Date?, _ tint: Color) -> some View {
         HStack(spacing: 5) {
             Image(systemName: icon)
                 .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(Color(red: 0.95, green: 0.63, blue: 0.18).opacity(0.9))
+                .foregroundStyle(tint.opacity(0.9))
                 .frame(width: 14)
             Text(title)
                 .font(.system(size: 10.5, weight: .medium, design: .rounded))

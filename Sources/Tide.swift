@@ -81,7 +81,9 @@ enum Tide {
     }
 
     /// 把某天的潮高曲线、高低潮、日出日落一次算好
-    static func day(_ date: Date, calendar: Calendar = .current) -> Day {
+    static func day(_ date: Date, calendar: Calendar = .current,
+                    sunLatitude: Double = Tide.latitude,
+                    sunLongitude: Double = Tide.longitude) -> Day {
         let start = calendar.startOfDay(for: date)
         let step: TimeInterval = 5 * 60
         var samples: [Double] = []
@@ -110,7 +112,7 @@ enum Tide {
         }
 
         let sun = Sky.sunTimes(on: start, calendar: calendar,
-                               latitude: latitude, longitude: longitude)
+                               latitude: sunLatitude, longitude: sunLongitude)
         return Day(day: start, samples: samples, extremes: extremes,
                    sunrise: sun.rise, sunset: sun.set)
     }

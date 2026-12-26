@@ -94,6 +94,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         // 不再每 30 秒空转：只在下一次「菜单栏文字真会变」的时刻醒一次
         scheduleMenuBarRefresh()
 
+        // 位置：日出日落、月出月落都按当地算，定位结果一变就重算一次
+        placeCancellable = Place.shared.objectWillChange.sink { [weak self] _ in
+            DispatchQueue.main.async { self?.model.now = Date() }
+        }
+        Place.shared.start()
+
         // 启动就把线上版本悄悄探好，之后点「检查更新」是秒回
         model.warmCheckForUpdates()
 
@@ -484,6 +490,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     /// 自检：菜单栏上现在到底是什么样子
     // 浅色/深色两套 App 图标：随系统外观切换运行时图标（Dock、检查更新弹窗都用它）
     private var appearanceObservation: NSKeyValueObservation?
+    private var placeCancellable: AnyCancellable?
 
     /// 当前系统外观对应的 App 图标（深色模式用深灰底那版）；只用于弹窗图标，不覆盖 applicationIconImage
     func appearanceIcon() -> NSImage? {
