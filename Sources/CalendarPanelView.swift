@@ -220,27 +220,84 @@ struct CalendarPanelView: View {
     }
 
     private func reminderRow(_ reminder: CalendarBridge.TodayReminder) -> some View {
-        HStack(spacing: 12) {
+        HStack(alignment: .top, spacing: 12) {
             Circle()
                 .strokeBorder(Color.primary.opacity(0.22), lineWidth: 1.6)
                 .frame(width: 19, height: 19)
-            Text(reminder.title)
-                .font(.system(size: 14.5, weight: .regular, design: .rounded))
-                .foregroundStyle(Color.primary.opacity(0.9))
-                .lineLimit(1)
-            Spacer(minLength: 8)
-            if reminder.overdue {
-                Text("逾期")
-                    .font(.system(size: 10.5, weight: .medium, design: .rounded))
-                    .foregroundStyle(Color.red.opacity(0.7))
+                .padding(.top, 2)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(reminder.title)
+                        .font(.system(size: 14, weight: .medium, design: .rounded))
+                        .foregroundStyle(Color.primary.opacity(0.92))
+                        .lineLimit(1)
+                    Spacer(minLength: 6)
+                    if reminder.overdue {
+                        Text("逾期")
+                            .font(.system(size: 10.5, weight: .medium, design: .rounded))
+                            .foregroundStyle(Color.red.opacity(0.7))
+                    }
+                }
+                if !reminder.notes.isEmpty {
+                    Text(reminder.notes)
+                        .font(.system(size: 11.5, design: .rounded))
+                        .foregroundStyle(Color.primary.opacity(0.56))
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                reminderMeta(reminder)
             }
-            if reminder.repeats {
+            Spacer(minLength: 6)
+        }
+        .padding(.vertical, 7)
+    }
+
+    /// 标题下面那行小字：列表名 · 到期时间 · 重复 · 闹钟（照「提醒事项」里的排法）
+    private func reminderMeta(_ reminder: CalendarBridge.TodayReminder) -> some View {
+        HStack(spacing: 5) {
+            if !reminder.listTitle.isEmpty {
+                Text(reminder.listTitle)
+                    .foregroundStyle(Color.primary.opacity(0.45))
+            }
+            if let due = reminder.due {
+                Text(dueLabel(due, hasTime: reminder.dueHasTime, overdue: reminder.overdue))
+                    .foregroundStyle(reminder.overdue ? Color.red.opacity(0.78) : Color.primary.opacity(0.55))
+                    .monospacedDigit()
+            }
+            if let text = reminder.repeatText {
                 Image(systemName: "arrow.2.squarepath")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(Color.primary.opacity(0.32))
+                Text(text)
+                    .foregroundStyle(reminder.overdue ? Color.red.opacity(0.78) : Color.primary.opacity(0.5))
+            } else if reminder.repeats {
+                Image(systemName: "arrow.2.squarepath")
+                    .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(Color.primary.opacity(0.32))
             }
+            if reminder.hasAlarm {
+                Image(systemName: "alarm")
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(Color.primary.opacity(0.32))
+            }
+            Spacer(minLength: 0)
         }
-        .frame(height: 40)
+        .font(.system(size: 10.5, design: .rounded))
+    }
+
+    /// 截止时间：今天只写钟点，跨天写「月/日 时:分」（和「提醒事项」一致）
+    private func dueLabel(_ due: Date, hasTime: Bool, overdue: Bool) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "zh_CN")
+        let sameDay = calendar.isDate(due, inSameDayAs: today)
+        if !hasTime {
+            f.dateFormat = sameDay ? "今天" : "M月d日"
+        } else if sameDay && !overdue {
+            f.dateFormat = "HH:mm"
+        } else {
+            f.dateFormat = "M月d日 HH:mm"
+        }
+        return f.string(from: due)
     }
 
     private var scheduleSection: some View {

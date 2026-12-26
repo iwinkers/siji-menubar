@@ -69,8 +69,16 @@ final class CalendarBridge {
         var title: String
         var listTitle: String
         var due: Date?
+        /// 到期时间带不带钟点（「事项」里有只设日期的）
+        var dueHasTime: Bool = true
         var overdue: Bool
         var repeats: Bool
+        /// 「每周」「每 4 天」这类间隔文案，取自重复规则
+        var repeatText: String? = nil
+        /// 设了闹钟（有提醒时间）
+        var hasAlarm: Bool = false
+        /// 备注正文（系统「提醒事项」里的备注栏）
+        var notes: String = ""
         var colorHex: String
     }
 
@@ -102,6 +110,31 @@ final class CalendarBridge {
             if a.allDay != b.allDay { return a.allDay }
             return a.start < b.start
         }
+    }
+
+    /// 重复规则转成「每周」「每 4 天」这种说法
+    static func repeatText(_ rules: [EKRecurrenceRule]?) -> String? {
+        guard let rule = rules?.first else { return nil }
+        let n = max(1, rule.interval)
+        let unit: String
+        switch rule.frequency {
+        case .daily: unit = "天"
+        case .weekly: unit = "周"
+        case .monthly: unit = "月"
+        case .yearly: unit = "年"
+        @unknown default: return "重复"
+        }
+        return n == 1 ? "每\(unit)" : "每 \(n) \(unit)"
+    }
+
+    /// 提醒的备注常是多行，卡片上按一行显示
+    private static func flatText(_ text: String?) -> String {
+        guard let text else { return "" }
+        return text
+            .split(whereSeparator: { $0.isNewline })
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
     }
 
     /// 日历里的地点常带换行（例如「檀渎(在建) / (在建)2号线」两行），卡片上一行显示
@@ -172,8 +205,12 @@ final class CalendarBridge {
                                        title: (reminder.title?.isEmpty == false ? reminder.title! : "（无标题）"),
                                        listTitle: reminder.calendar?.title ?? "",
                                        due: hasTime ? due : cal.startOfDay(for: due),
+                                       dueHasTime: hasTime,
                                        overdue: overdue,
                                        repeats: !(reminder.recurrenceRules ?? []).isEmpty,
+                                       repeatText: Self.repeatText(reminder.recurrenceRules),
+                                       hasAlarm: !(reminder.alarms ?? []).isEmpty,
+                                       notes: Self.flatText(reminder.notes),
                                        colorHex: (reminder.calendar?.color ?? .systemBlue).hexString))
         }
         return items.sorted { a, b in

@@ -955,13 +955,30 @@ func renderRootPanel(to path: String, tab: String) {
                   location: "", start: at(9, 0), end: at(9, 0),
                   allDay: false, colorHex: "#E5484D")
         ]
+        let daysAgo = { (n: Int, h: Int, m: Int) -> Date in
+            let d = cal.date(byAdding: .day, value: -n, to: Date()) ?? Date()
+            return cal.date(bySettingHour: h, minute: m, second: 0, of: d) ?? d
+        }
         CalendarBridge.demoReminders = [
-            .init(id: "r1", title: "控制体重", listTitle: "日常", due: at(8, 0),
-                  overdue: false, repeats: true, colorHex: "#3B82F6"),
-            .init(id: "r2", title: "大体起床", listTitle: "日常", due: at(9, 0),
-                  overdue: false, repeats: true, colorHex: "#3B82F6"),
-            .init(id: "r3", title: "关站", listTitle: "工作", due: at(22, 30),
-                  overdue: false, repeats: true, colorHex: "#F59E0B")
+            .init(id: "r1", title: "控制体重", listTitle: "事项",
+                  due: daysAgo(27, 12, 30), dueHasTime: true,
+                  overdue: true, repeats: true, repeatText: "每周",
+                  hasAlarm: false, notes: "", colorHex: "#3B82F6"),
+            .init(id: "r2", title: "大休起床", listTitle: "作息",
+                  due: daysAgo(2, 9, 30), dueHasTime: true,
+                  overdue: true, repeats: true, repeatText: "每 4 天",
+                  hasAlarm: true,
+                  notes: "后续车站交接班会值班站长培训安排，值班站长大体当天需要提前梳理后续一套班白班、夜班分别要培训什么内容、准备怎么讲，梳理出来发给远站。",
+                  colorHex: "#3B82F6"),
+            .init(id: "r3", title: "上班打卡", listTitle: "作息", due: at(18, 45),
+                  dueHasTime: true, overdue: false, repeats: true, repeatText: "每 4 天",
+                  hasAlarm: true, notes: "", colorHex: "#3B82F6"),
+            .init(id: "r4", title: "巡站", listTitle: "作息", due: at(22, 10),
+                  dueHasTime: true, overdue: false, repeats: true, repeatText: "每 4 天",
+                  hasAlarm: true, notes: "", colorHex: "#3B82F6"),
+            .init(id: "r5", title: "关站", listTitle: "作息", due: at(22, 55),
+                  dueHasTime: true, overdue: false, repeats: true, repeatText: "每 4 天",
+                  hasAlarm: true, notes: "关垂梯、母婴室", colorHex: "#3B82F6")
         ]
     }
     let appModel = AppModel()
