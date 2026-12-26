@@ -16,7 +16,7 @@ struct ShichenStrip: View {
         (0.42, 0.39, 0.66),  // 丑 · 夜蓝紫
         (0.55, 0.50, 0.78),  // 寅 · 拂晓紫
         (0.88, 0.55, 0.60),  // 卯 · 晨粉
-        (0.90, 0.66, 0.44),  // 辰 · 晨橙
+        (0.93, 0.73, 0.53),  // 辰 · 晨橙
         (0.40, 0.72, 0.58),  // 巳 · 青绿
         (0.88, 0.74, 0.30),  // 午 · 正午黄
         (0.92, 0.58, 0.42),  // 未 · 午后杏
@@ -36,10 +36,10 @@ struct ShichenStrip: View {
     /// 胶囊底色：浅色是柔和的淡彩，深色是压暗后的同色系
     private func chipFill(_ idx: Int, current: Bool) -> Color {
         let dark = scheme == .dark
-        let c = tuned(idx, towardWhite: dark ? 0.22 : 0)
+        let c = tuned(idx, towardWhite: dark ? 0.40 : 0.34)
         let alpha = dark
-            ? (current ? 0.40 : (hovering == idx ? 0.34 : 0.26))
-            : (current ? 0.58 : (hovering == idx ? 0.46 : 0.36))
+            ? (current ? 0.26 : (hovering == idx ? 0.22 : 0.16))
+            : (current ? 0.44 : (hovering == idx ? 0.37 : 0.29))
         return Color(red: c.0, green: c.1, blue: c.2).opacity(alpha)
     }
 
@@ -48,7 +48,7 @@ struct ShichenStrip: View {
         let dark = scheme == .dark
         let c = tuned(idx, towardWhite: dark ? 0.80 : 0)
         let base = dark ? Color(red: c.0, green: c.1, blue: c.2)
-                        : Color(red: c.0 * 0.42, green: c.1 * 0.42, blue: c.2 * 0.42)
+                        : Color(red: c.0 * 0.52, green: c.1 * 0.52, blue: c.2 * 0.52)
         return base.opacity(current ? 1 : 0.92)
     }
 
