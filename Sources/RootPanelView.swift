@@ -6,6 +6,7 @@ struct RootPanelView: View {
     @ObservedObject var words: WordsModel
 
     enum Tab: String, CaseIterable, Identifiable {
+        case rings = "年轮"
         case solar = "节气"
         case tide = "潮汐"
         case words = "单词"
@@ -30,6 +31,8 @@ struct RootPanelView: View {
             .padding(.bottom, 6)
 
             switch tab.wrappedValue {
+            case .rings:
+                CalendarPanelView(model: model)
             case .solar:
                 PanelView(model: model)
             case .tide:

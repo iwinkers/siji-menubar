@@ -924,8 +924,9 @@ func renderRootPanel(to path: String, tab: String) {
     let wordModel = WordsModel()
     let root = RootPanelView(model: appModel, words: wordModel)
     let host = NSHostingView(rootView: root)
-    NSApp.appearance = NSAppearance(named: .aqua)
-    host.appearance = NSAppearance(named: .aqua)
+    let dark = CommandLine.arguments.contains("--dark")
+    NSApp.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
     host.frame = NSRect(x: 0, y: 0, width: 384, height: 900)
     host.layoutSubtreeIfNeeded()
     let fit = host.fittingSize
