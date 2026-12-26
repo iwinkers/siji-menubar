@@ -10,7 +10,7 @@ struct ContextPanelView: View {
 
     @State private var hovered: String?
 
-    private let width: CGFloat = 180
+    private let width: CGFloat = 224
     /// 菜单里勾选图标占的左侧栏，所有行都留出这块，文字才对得齐
     private let gutter: CGFloat = 13
     private let leading: CGFloat = 4
@@ -29,6 +29,11 @@ struct ContextPanelView: View {
             if !CalendarBridge.shared.hasAccess {
                 menuRow("calendar", title: "授权读取日历", check: false) { dismiss(); app.requestCalendarAccess() }
             }
+
+            // 提醒事项这一项常驻：没授权时可点去授权，已授权就标一下（点了也只是再要一次，不会弹窗）
+            menuRow("reminders", title: "授权读取提醒事项",
+                    note: CalendarBridge.shared.hasRemindersAccess ? "（已授权）" : nil,
+                    enabled: !CalendarBridge.shared.hasRemindersAccess) { dismiss(); app.requestRemindersAccess() }
 
             glassRow
 
