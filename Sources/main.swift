@@ -1480,6 +1480,11 @@ func selftestComplete(to path: String) {
 }
 
 
+final class TestWindowKeeper {
+    static let shared = TestWindowKeeper()
+    var window: NSWindow?
+}
+
 // MARK: - 真窗口自检（Liquid Glass 这类材质只能截真窗口才看得到）
 
 @MainActor
@@ -1502,4 +1507,5 @@ func showTestWindow() {
     win.setFrameTopLeftPoint(NSPoint(x: 240, y: (NSScreen.main?.frame.height ?? 900) - 80))
     win.makeKeyAndOrderFront(nil)
     NSApp.activate(ignoringOtherApps: true)
+    TestWindowKeeper.shared.window = win
 }

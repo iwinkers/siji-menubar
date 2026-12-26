@@ -23,6 +23,7 @@ struct RootPanelView: View {
     private let accent = Color(red: 0.36, green: 0.36, blue: 0.86)
 
     @Namespace private var tabNS
+    @State private var tabFrames: [String: CGRect] = [:]
 
     var body: some View {
         VStack(spacing: 0) {
@@ -54,10 +55,15 @@ struct RootPanelView: View {
             }
         }
         .padding(3)
+        .coordinateSpace(name: "tabbar")
+        .onPreferenceChange(TabFrameKey.self) { frames in
+            if frames != tabFrames { tabFrames = frames }
+        }
+        .background(alignment: .topLeading) { selectionPill }
 
         return Group {
             if #available(macOS 26.0, *) {
-                GlassEffectContainer(spacing: 10) {
+                GlassEffectContainer(spacing: 8) {
                     items.glassEffect(.regular, in: .capsule)
                 }
             } else {
@@ -72,7 +78,7 @@ struct RootPanelView: View {
     private func tabItem(_ t: Tab) -> some View {
         let on = tab.wrappedValue == t
         Button {
-            withAnimation(.spring(response: 0.34, dampingFraction: 0.78)) {
+            withAnimation(.spring(response: 0.42, dampingFraction: 0.72)) {
                 rawTab = t.rawValue
             }
         } label: {
@@ -82,15 +88,29 @@ struct RootPanelView: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: 30)
                 .contentShape(Capsule())
+                .animation(.easeInOut(duration: 0.18), value: on)
         }
         .buttonStyle(.plain)
         .focusable(false)
         .focusEffectDisabled()
+        .modifier(TabGlass(on: on, accent: accent, ns: tabNS))
         .background {
-            if on {
-                selectedPill
-                    .matchedGeometryEffect(id: "tabSelection", in: tabNS)
+            GeometryReader { g in
+                Color.clear.preference(key: TabFrameKey.self,
+                                       value: [t.id: g.frame(in: .named("tabbar"))])
             }
+        }
+    }
+
+    /// 全军只有这一颗丸子，靠位置插值在标签之间流动；玻璃形状随之在两格之间融合
+    @ViewBuilder
+    private var selectionPill: some View {
+        if let f = tabFrames[rawTab] {
+            selectedPill
+                .frame(width: f.width, height: f.height)
+                .offset(x: f.minX, y: f.minY)
+                .animation(.spring(response: 0.42, dampingFraction: 0.72), value: rawTab)
+                .animation(.spring(response: 0.42, dampingFraction: 0.72), value: tabFrames)
         }
     }
 
@@ -110,7 +130,8 @@ struct RootPanelView: View {
                                            startPoint: .top, endPoint: .bottom),
                             lineWidth: 0.9)
                     )
-                    .glassEffect(.regular.tint(accent.opacity(0.55)), in: shape)
+                    .glassEffect(.regular.tint(accent.opacity(0.55)).interactive(), in: shape)
+                    .glassEffectID("tabPill", in: tabNS)
             } else {
                 shape
                     .fill(fill)
@@ -118,5 +139,30 @@ struct RootPanelView: View {
             }
         }
         .shadow(color: accent.opacity(0.35), radius: 5, y: 1)
+    }
+}
+
+/// 给选中的标签挂系统 Liquid Glass，并共用同一个 id，切换时玻璃会在两格之间流动、拉伸
+private struct TabGlass: ViewModifier {
+    let on: Bool
+    let accent: Color
+    let ns: Namespace.ID
+
+    func body(content: Content) -> some View {
+        if #available(macOS 26.0, *) {
+            content
+                .glassEffect(on ? .regular.tint(accent.opacity(0.5)).interactive() : .identity, in: .capsule)
+                .glassEffectID("tabPill", in: ns)
+        } else {
+            content
+        }
+    }
+}
+
+/// 每个标签在分段条坐标系里的位置，用来让丸子平滑滑块过去
+private struct TabFrameKey: PreferenceKey {
+    static let defaultValue: [String: CGRect] = [:]
+    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
+        value.merge(nextValue()) { _, new in new }
     }
 }
