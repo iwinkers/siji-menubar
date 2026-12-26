@@ -26,9 +26,10 @@ struct ContextPanelView: View {
 
             menuRow("login", title: "开机自启", check: LaunchAtLogin.isEnabled) { dismiss(); app.toggleLaunchAtLogin() }
 
-            if !CalendarBridge.shared.hasAccess {
-                menuRow("calendar", title: "授权读取日历", check: false) { dismiss(); app.requestCalendarAccess() }
-            }
+            // 日历这一项也常驻：没授权时可点去授权，已授权就标一下（点了也只是再要一次，不会弹窗）
+            menuRow("calendar", title: "授权读取日历",
+                    note: CalendarBridge.shared.hasAccess ? "（已授权）" : nil,
+                    enabled: !CalendarBridge.shared.hasAccess) { dismiss(); app.requestCalendarAccess() }
 
             // 提醒事项这一项常驻：没授权时可点去授权，已授权就标一下（点了也只是再要一次，不会弹窗）
             menuRow("reminders", title: "授权读取提醒事项",
