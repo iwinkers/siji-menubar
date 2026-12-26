@@ -56,14 +56,12 @@ struct CalendarPanelView: View {
             Text(monthTitle)
                 .font(.system(size: 17, weight: .semibold, design: .rounded))
                 .foregroundStyle(seal)
-            Rectangle()
-                .fill(Color.primary.opacity(0.14))
-                .frame(width: 1, height: 14)
+            Spacer(minLength: 0)
+            // 年份和月份同号字，贴右缘
             Text(yearTitle)
-                .font(.system(size: 13.5, weight: .medium, design: .rounded))
+                .font(.system(size: 17, weight: .semibold, design: .rounded))
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
-            Spacer(minLength: 0)
         }
     }
 
