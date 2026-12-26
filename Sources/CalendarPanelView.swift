@@ -7,6 +7,8 @@ struct CalendarPanelView: View {
     @ObservedObject var model: AppModel
     @Environment(\.colorScheme) private var scheme
     @State private var events: [CalendarBridge.TodayEvent] = []
+    /// 本月每一天的小圆点颜色（当天有哪些日历里有日程）
+    @State private var monthDots: [Int: [String]] = [:]
     @State private var hasAccess = CalendarBridge.shared.hasAccess
     @State private var reminders: [CalendarBridge.TodayReminder] = []
     @State private var hasReminderAccess = CalendarBridge.shared.hasRemindersAccess
@@ -118,30 +120,42 @@ struct CalendarPanelView: View {
         }
     }
 
-    @ViewBuilder
+    /// 一格：数字（今天套朱红实心圆）+ 下面一排小圆点，点的颜色取当天日程所在日历的色
     private func cell(_ day: Int?) -> some View {
         let isToday = day.map { calendar.isDate(DateComponents(calendar: calendar,
                                                                year: calendar.component(.year, from: today),
                                                                month: calendar.component(.month, from: today),
                                                                day: $0).date ?? today, inSameDayAs: today) } ?? false
-        ZStack {
-            if let day {
-                if isToday {
-                    Circle()
-                        .fill(seal)
-                        .frame(width: 29, height: 29)
-                    Text("\(day)")
-                        .font(.system(size: 14, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
-                } else {
-                    Text("\(day)")
-                        .font(.system(size: 14, weight: .medium, design: .rounded))
-                        .foregroundStyle(Color.primary.opacity(0.88))
-                        .monospacedDigit()
+        let dots = day.flatMap { monthDots[$0] } ?? []
+        return VStack(spacing: 3) {
+            ZStack {
+                if let day {
+                    if isToday {
+                        Circle()
+                            .fill(seal)
+                            .frame(width: 29, height: 29)
+                        Text("\(day)")
+                            .font(.system(size: 14, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white)
+                    } else {
+                        Text("\(day)")
+                            .font(.system(size: 14, weight: .medium, design: .rounded))
+                            .foregroundStyle(Color.primary.opacity(0.88))
+                            .monospacedDigit()
+                    }
                 }
             }
+            .frame(height: 29)
+            HStack(spacing: 3) {
+                ForEach(Array(dots.prefix(4).enumerated()), id: \.offset) { _, hex in
+                    Circle()
+                        .fill(Color(nsColor: NSColor(hex: hex) ?? .systemBlue))
+                        .frame(width: 4.5, height: 4.5)
+                }
+            }
+            .frame(height: 5)
         }
-        .frame(height: 29)
+        .frame(height: 37)
     }
 
 
@@ -149,6 +163,7 @@ struct CalendarPanelView: View {
 
     private func reloadEvents() {
         events = CalendarBridge.shared.todayEvents()
+        monthDots = CalendarBridge.shared.monthEventDots(for: today)
         hasAccess = CalendarBridge.shared.hasAccess || CalendarBridge.demoOverride != nil
     }
 

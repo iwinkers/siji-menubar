@@ -137,6 +137,39 @@ final class CalendarBridge {
             .joined(separator: " ")
     }
 
+    /// 离屏渲染验收用的假日历图标点（日 → 颜色）
+    static var demoMonthDots: [Int: [String]]?
+
+    /// 本月每一天的日历小点：按当天所在日历取色，同色只留一个，最多 4 个
+    func monthEventDots(for month: Date) -> [Int: [String]] {
+        if let demo = Self.demoMonthDots { return demo }
+        guard hasAccess else { return [:] }
+        let cal = Calendar.current
+        guard let interval = cal.dateInterval(of: .month, for: month) else { return [:] }
+        let predicate = store.predicateForEvents(withStart: interval.start, end: interval.end, calendars: nil)
+        var byDay: [Int: [String]] = [:]
+        for event in store.events(matching: predicate) {
+            guard let start = event.startDate else { continue }
+            let hex = (event.calendar?.color ?? .systemBlue).hexString
+            // 全天日程的 endDate 是次日零点（不含），回退一秒再取日期
+            let rawEnd = event.endDate ?? start
+            let lastMoment = rawEnd > start ? rawEnd.addingTimeInterval(-1) : rawEnd
+            var day = cal.startOfDay(for: start)
+            let last = cal.startOfDay(for: lastMoment)
+            while day <= last && day < interval.end {
+                let d = cal.component(.day, from: day)
+                var list = byDay[d] ?? []
+                if !list.contains(hex) && list.count < 4 {
+                    list.append(hex)
+                    byDay[d] = list
+                }
+                guard let next = cal.date(byAdding: .day, value: 1, to: day) else { break }
+                day = next
+            }
+        }
+        return byDay
+    }
+
     /// 日历里的地点常带换行（例如「檀渎(在建) / (在建)2号线」两行），卡片上一行显示
     private static func oneLine(_ text: String?) -> String {
         guard let text else { return "" }

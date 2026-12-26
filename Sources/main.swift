@@ -959,6 +959,13 @@ func renderRootPanel(to path: String, tab: String) {
             let d = cal.date(byAdding: .day, value: -n, to: Date()) ?? Date()
             return cal.date(bySettingHour: h, minute: m, second: 0, of: d) ?? d
         }
+        CalendarBridge.demoMonthDots = [
+            1: ["#2E5AAC"], 3: ["#2E5AAC"], 4: ["#2E5AAC"], 8: ["#2E5AAC"],
+            9: ["#2E5AAC", "#8E44AD"], 12: ["#2E5AAC"], 15: ["#C0392B", "#E67E22"],
+            16: ["#2E5AAC"], 18: ["#2E5AAC"], 20: ["#2E5AAC", "#8E44AD"],
+            22: ["#8E44AD", "#5D4037"], 24: ["#2E5AAC"], 25: ["#C0392B"],
+            27: ["#C0392B", "#5D4037"], 30: ["#C0392B", "#2E5AAC"]
+        ]
         CalendarBridge.demoReminders = [
             .init(id: "r1", title: "控制体重", listTitle: "事项",
                   due: daysAgo(27, 12, 30), dueHasTime: true,
