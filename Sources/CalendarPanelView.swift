@@ -59,6 +59,10 @@ struct CalendarPanelView: View {
             Rectangle()
                 .fill(Color.primary.opacity(0.14))
                 .frame(width: 1, height: 14)
+            Text(yearTitle)
+                .font(.system(size: 13.5, weight: .medium, design: .rounded))
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
             Spacer(minLength: 0)
         }
     }
@@ -66,6 +70,11 @@ struct CalendarPanelView: View {
     private var monthTitle: String {
         let comps = calendar.dateComponents([.month], from: today)
         return "\(comps.month ?? 1)月"
+    }
+
+    private var yearTitle: String {
+        let comps = calendar.dateComponents([.year], from: today)
+        return "\(comps.year ?? 2026)年"
     }
 
     private var weekdayRow: some View {
