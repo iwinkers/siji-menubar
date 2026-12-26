@@ -8,6 +8,8 @@ struct CalendarPanelView: View {
     @Environment(\.colorScheme) private var scheme
     @State private var events: [CalendarBridge.TodayEvent] = []
     @State private var hasAccess = CalendarBridge.shared.hasAccess
+    @State private var reminders: [CalendarBridge.TodayReminder] = []
+    @State private var hasReminderAccess = CalendarBridge.shared.hasRemindersAccess
 
     /// 参考图的朱红／砖红，不做成系统蓝，和节气页区分开
     private let seal = Color(red: 0.85, green: 0.30, blue: 0.24)
@@ -19,6 +21,7 @@ struct CalendarPanelView: View {
         VStack(alignment: .leading, spacing: 12) {
             monthCard
             scheduleSection
+            remindersSection
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 16)
@@ -28,6 +31,14 @@ struct CalendarPanelView: View {
         .onAppear {
             model.startTicking()
             reloadEvents()
+            reloadReminders()
+        }
+        .onChange(of: dayKey) { _ in
+            reloadEvents()
+            reloadReminders()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .sijiRemindersGranted)) { _ in
+            reloadReminders()
         }
         .onDisappear { model.stopTicking() }
     }
@@ -139,6 +150,97 @@ struct CalendarPanelView: View {
     private func reloadEvents() {
         events = CalendarBridge.shared.todayEvents()
         hasAccess = CalendarBridge.shared.hasAccess || CalendarBridge.demoOverride != nil
+    }
+
+    /// 跨过 0 点就换一批「今天」
+    private var dayKey: String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: today)
+    }
+
+    // MARK: - 今日提醒事项
+
+    private func reloadReminders() {
+        Task {
+            let items = await CalendarBridge.shared.todayReminders()
+            await MainActor.run {
+                reminders = items
+                hasReminderAccess = CalendarBridge.shared.hasRemindersAccess || CalendarBridge.demoReminders != nil
+            }
+        }
+    }
+
+    /// 照「提醒事项」App 的「今天」那张卡：蓝字「今天」+ 右上角个数，
+    /// 下面一排排空心圈 + 标题，右侧重复图标
+    private var remindersSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("今天")
+                    .font(.system(size: 17, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Color.accentColor)
+                Spacer(minLength: 8)
+                Text(hasReminderAccess ? "\(reminders.count)" : "—")
+                    .font(.system(size: 18, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(Color.primary.opacity(0.85))
+            }
+
+            if !hasReminderAccess {
+                Text("在菜单里点「授权读取提醒事项」后显示今天的提醒")
+                    .font(.system(size: 11.5, design: .rounded))
+                    .foregroundStyle(.tertiary)
+                    .padding(.vertical, 6)
+            } else if reminders.isEmpty {
+                Text("今天没有提醒事项")
+                    .font(.system(size: 11.5, design: .rounded))
+                    .foregroundStyle(.tertiary)
+                    .padding(.vertical, 6)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(reminders) { reminder in
+                        reminderRow(reminder)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 13)
+        .padding(.bottom, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(scheme == .dark ? Color.white.opacity(0.06) : Color.white.opacity(0.72))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(Color.primary.opacity(scheme == .dark ? 0.08 : 0.05))
+        )
+    }
+
+    private func reminderRow(_ reminder: CalendarBridge.TodayReminder) -> some View {
+        HStack(spacing: 12) {
+            Circle()
+                .strokeBorder(Color.primary.opacity(0.22), lineWidth: 1.6)
+                .frame(width: 19, height: 19)
+            Text(reminder.title)
+                .font(.system(size: 14.5, weight: .regular, design: .rounded))
+                .foregroundStyle(Color.primary.opacity(0.9))
+                .lineLimit(1)
+            Spacer(minLength: 8)
+            if reminder.overdue {
+                Text("逾期")
+                    .font(.system(size: 10.5, weight: .medium, design: .rounded))
+                    .foregroundStyle(Color.red.opacity(0.7))
+            }
+            if reminder.repeats {
+                Image(systemName: "arrow.2.squarepath")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Color.primary.opacity(0.32))
+            }
+        }
+        .frame(height: 40)
     }
 
     private var scheduleSection: some View {

@@ -3,6 +3,11 @@ import EventKit
 import WidgetKit
 import AppKit
 
+extension Notification.Name {
+    /// 菜单里刚拿到提醒事项权限，页面据此刷新一次
+    static let sijiRemindersGranted = Notification.Name("sijiRemindersGranted")
+}
+
 /// 主 App 这边的日历桥：读系统日历 → 写快照 → 叫小组件重画
 @MainActor
 final class CalendarBridge {
@@ -58,8 +63,22 @@ final class CalendarBridge {
         var travelSeconds: Double? = nil
     }
 
+    /// 一条今日提醒事项（系统「提醒事项」App 读出来）
+    struct TodayReminder: Identifiable {
+        var id: String
+        var title: String
+        var listTitle: String
+        var due: Date?
+        var overdue: Bool
+        var repeats: Bool
+        var colorHex: String
+    }
+
     /// 离屏渲染验收用的假日程
     static var demoOverride: [TodayEvent]?
+
+    /// 离屏渲染验收用的假提醒
+    static var demoReminders: [TodayReminder]?
 
     func todayEvents() -> [TodayEvent] {
         if let demo = Self.demoOverride { return demo }
@@ -110,6 +129,59 @@ final class CalendarBridge {
         }
         guard let value = seconds, value > 0 else { return nil }
         return value
+    }
+
+    // MARK: - 提醒事项
+
+    var hasRemindersAccess: Bool {
+        EKEventStore.authorizationStatus(for: .reminder).rawValue == 3
+    }
+
+    func requestRemindersAccess(_ completion: ((Bool) -> Void)? = nil) {
+        Task {
+            let granted: Bool
+            if #available(macOS 14.0, *) {
+                granted = (try? await store.requestFullAccessToReminders()) ?? false
+            } else {
+                granted = (try? await store.requestAccess(to: .reminder)) ?? false
+            }
+            await MainActor.run { completion?(granted) }
+        }
+    }
+
+    /// 今天该做的提醒：今天到期的 + 已过期还没打勾的（和「提醒事项」里的「今天」一致），
+    /// 已完成的不要；按时间先后排，没时间的排最前。
+    func todayReminders() async -> [TodayReminder] {
+        if let demo = Self.demoReminders { return demo }
+        guard hasRemindersAccess else { return [] }
+        let cal = Calendar.current
+        let startOfToday = cal.startOfDay(for: Date())
+        let fetched = await withCheckedContinuation { (cont: CheckedContinuation<[EKReminder], Never>) in
+            store.fetchReminders(matching: store.predicateForReminders(in: nil)) { reminders in
+                cont.resume(returning: reminders ?? [])
+            }
+        }
+        var items: [TodayReminder] = []
+        for reminder in fetched where !reminder.isCompleted {
+            guard let comps = reminder.dueDateComponents, let due = cal.date(from: comps) else { continue }
+            let day = cal.startOfDay(for: due)
+            let overdue = day < startOfToday
+            guard day == startOfToday || overdue else { continue }
+            let hasTime = comps.hour != nil || comps.minute != nil
+            items.append(TodayReminder(id: reminder.calendarItemIdentifier,
+                                       title: (reminder.title?.isEmpty == false ? reminder.title! : "（无标题）"),
+                                       listTitle: reminder.calendar?.title ?? "",
+                                       due: hasTime ? due : cal.startOfDay(for: due),
+                                       overdue: overdue,
+                                       repeats: !(reminder.recurrenceRules ?? []).isEmpty,
+                                       colorHex: (reminder.calendar?.color ?? .systemBlue).hexString))
+        }
+        return items.sorted { a, b in
+            let da = a.due ?? startOfToday
+            let db = b.due ?? startOfToday
+            if da != db { return da < db }
+            return a.title < b.title
+        }
     }
 
     /// 生成两周快照并落盘，然后让小组件刷新

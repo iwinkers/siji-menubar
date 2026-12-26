@@ -544,6 +544,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             grant.target = self
             menu.addItem(grant)
         }
+        if !CalendarBridge.shared.hasRemindersAccess {
+            let grantReminders = NSMenuItem(title: "授权读取提醒事项", action: #selector(requestRemindersAccess), keyEquivalent: "")
+            grantReminders.target = self
+            menu.addItem(grantReminders)
+        }
         // 液态玻璃：菜单里放一根滑杆，0% = 纯系统毛玻璃，100% = 最磨砂
         let glassItem = NSMenuItem(title: "液态玻璃", action: nil, keyEquivalent: "")
         glassItem.view = makeGlassSliderView()
@@ -795,6 +800,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
     }
 
+    @objc func requestRemindersAccess() {
+        CalendarBridge.shared.requestRemindersAccess { [weak self] granted in
+            if !granted {
+                self?.inform("没有拿到提醒事项权限。可以到「系统设置 › 隐私与安全性 › 提醒事项」里给「四季」打勾后再试。")
+            } else {
+                NotificationCenter.default.post(name: .sijiRemindersGranted, object: nil)
+            }
+        }
+    }
+
     @objc func requestCalendarAccess() {
         CalendarBridge.shared.requestAccess { [weak self] granted in
             if !granted {
@@ -940,6 +955,14 @@ func renderRootPanel(to path: String, tab: String) {
                   location: "", start: at(9, 0), end: at(9, 0),
                   allDay: false, colorHex: "#E5484D")
         ]
+        CalendarBridge.demoReminders = [
+            .init(id: "r1", title: "控制体重", listTitle: "日常", due: at(8, 0),
+                  overdue: false, repeats: true, colorHex: "#3B82F6"),
+            .init(id: "r2", title: "大体起床", listTitle: "日常", due: at(9, 0),
+                  overdue: false, repeats: true, colorHex: "#3B82F6"),
+            .init(id: "r3", title: "关站", listTitle: "工作", due: at(22, 30),
+                  overdue: false, repeats: true, colorHex: "#F59E0B")
+        ]
     }
     let appModel = AppModel()
     let wordModel = WordsModel()
@@ -950,11 +973,13 @@ func renderRootPanel(to path: String, tab: String) {
     host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
     host.frame = NSRect(x: 0, y: 0, width: 384, height: 900)
     host.layoutSubtreeIfNeeded()
+    // 等 onAppear 里的异步取数（日程/提醒）落地，再按真实内容算高度
+    RunLoop.main.run(until: Date().addingTimeInterval(0.9))
     let fit = host.fittingSize
     let size = NSSize(width: 384, height: fit.height > 10 ? fit.height : 700)
     host.frame = NSRect(origin: .zero, size: size)
     host.layoutSubtreeIfNeeded()
-    RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+    RunLoop.main.run(until: Date().addingTimeInterval(0.4))
     guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
         print("root-panel: 取不到位图"); exit(1)
     }
@@ -1258,6 +1283,10 @@ MainActor.assumeIsolated {
         dumpToday(to: CommandLine.arguments[i + 1])
         exit(0)
     }
+    if let i = CommandLine.arguments.firstIndex(of: "--dump-reminders"), i + 1 < CommandLine.arguments.count {
+        dumpReminders(to: CommandLine.arguments[i + 1], ask: CommandLine.arguments.contains("--ask"))
+        exit(0)
+    }
 
     if CommandLine.arguments.contains("--dump-calendar") {
         dumpCalendar()
@@ -1331,4 +1360,46 @@ func dumpToday(to path: String? = nil) {
             emit("   travelRoutingMode: \(String(describing: event.value(forKey: "travelRoutingMode")))")
         }
     }
+}
+
+@MainActor
+func dumpReminders(to path: String, ask: Bool) {
+    var out = ""
+    func emit(_ line: String) { print(line); out += line + "\n" }
+    func write() { try? out.write(toFile: path, atomically: true, encoding: .utf8) }
+    let store = EKEventStore()
+    let before = EKEventStore.authorizationStatus(for: .reminder).rawValue
+    emit("reminder auth before: \(before)")
+    let group = DispatchGroup()
+    if ask {
+        group.enter()
+        if #available(macOS 14.0, *) {
+            store.requestFullAccessToReminders { granted, error in
+                emit("request granted: \(granted) error: \(String(describing: error))")
+                group.leave()
+            }
+        } else {
+            store.requestAccess(to: .reminder) { granted, error in
+                emit("request granted: \(granted) error: \(String(describing: error))")
+                group.leave()
+            }
+        }
+        _ = group.wait(timeout: .now() + 120)
+    }
+    emit("reminder auth after: \(EKEventStore.authorizationStatus(for: .reminder).rawValue)")
+    let done = DispatchSemaphore(value: 0)
+    store.fetchReminders(matching: store.predicateForReminders(in: nil)) { reminders in
+        let all = reminders ?? []
+        emit("reminders total: \(all.count)")
+        let cal = Calendar.current
+        let start = cal.startOfDay(for: Date())
+        for r in all {
+            let comps = r.dueDateComponents.map { String(describing: $0) } ?? "nil"
+            let date = r.dueDateComponents.flatMap { cal.date(from: $0) }.map { String(describing: $0) } ?? "nil"
+            emit("—— \(r.title ?? "nil") | done=\(r.isCompleted) | due=\(comps) -> \(date) | today?\(r.dueDateComponents.flatMap { cal.date(from: $0) }.map { cal.startOfDay(for: $0) == start } ?? false) | repeat=\((r.recurrenceRules ?? []).count) | list=\(r.calendar?.title ?? "nil") | prio=\(r.priority)")
+        }
+        done.signal()
+    }
+    _ = done.wait(timeout: .now() + 30)
+    write()
 }
