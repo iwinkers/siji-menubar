@@ -920,6 +920,24 @@ func renderPreview(to path: String) {
 @MainActor
 func renderRootPanel(to path: String, tab: String) {
     UserDefaults.standard.set(tab, forKey: "panelTab")
+    if CommandLine.arguments.contains("--demo-events") {
+        let cal = Calendar.current
+        let base = cal.date(bySettingHour: 19, minute: 0, second: 0, of: Date()) ?? Date()
+        func at(_ hour: Int, _ minute: Int) -> Date {
+            cal.date(bySettingHour: hour, minute: minute, second: 0, of: Date()) ?? Date()
+        }
+        CalendarBridge.demoOverride = [
+            .init(id: "a", title: "行程时间25分钟", calendarTitle: "夜班",
+                  location: "檀渎（在建）", start: base,
+                  end: at(21, 0), allDay: false, colorHex: "#2B4E8C"),
+            .init(id: "b", title: "交接班会", calendarTitle: "工作",
+                  location: "车站会议室", start: at(18, 30),
+                  end: at(18, 45), allDay: false, colorHex: "#5B5BD6"),
+            .init(id: "c", title: "年度体检预约", calendarTitle: "个人",
+                  location: "", start: at(9, 0), end: at(9, 0),
+                  allDay: false, colorHex: "#E5484D")
+        ]
+    }
     let appModel = AppModel()
     let wordModel = WordsModel()
     let root = RootPanelView(model: appModel, words: wordModel)

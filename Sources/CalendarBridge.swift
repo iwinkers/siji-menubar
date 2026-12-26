@@ -44,6 +44,44 @@ final class CalendarBridge {
         }
     }
 
+    /// 今日日程（年轮页用）：直接读系统日历，字段比小组件快照多带时间与地点
+    struct TodayEvent: Identifiable {
+        var id: String
+        var title: String
+        var calendarTitle: String
+        var location: String
+        var start: Date
+        var end: Date
+        var allDay: Bool
+        var colorHex: String
+    }
+
+    /// 离屏渲染验收用的假日程
+    static var demoOverride: [TodayEvent]?
+
+    func todayEvents() -> [TodayEvent] {
+        if let demo = Self.demoOverride { return demo }
+        guard hasAccess else { return [] }
+        let cal = Calendar.current
+        let start = cal.startOfDay(for: Date())
+        guard let end = cal.date(byAdding: .day, value: 1, to: start) else { return [] }
+        let predicate = store.predicateForEvents(withStart: start, end: end, calendars: nil)
+        let items = store.events(matching: predicate).map { event -> TodayEvent in
+            TodayEvent(id: event.eventIdentifier ?? UUID().uuidString,
+                       title: event.title?.isEmpty == false ? event.title! : "（无标题）",
+                       calendarTitle: event.calendar?.title ?? "",
+                       location: event.location ?? "",
+                       start: event.startDate ?? start,
+                       end: event.endDate ?? event.startDate ?? start,
+                       allDay: event.isAllDay,
+                       colorHex: (event.calendar?.color ?? .systemBlue).hexString)
+        }
+        return items.sorted { a, b in
+            if a.allDay != b.allDay { return a.allDay }
+            return a.start < b.start
+        }
+    }
+
     /// 生成两周快照并落盘，然后让小组件刷新
     func refreshAndWrite(reload: Bool = true) {
         let start = CalendarSnapshot.monday()
