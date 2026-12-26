@@ -12,6 +12,9 @@ struct CalendarPanelView: View {
     @State private var hasAccess = CalendarBridge.shared.hasAccess
     @State private var reminders: [CalendarBridge.TodayReminder] = []
     @State private var hasReminderAccess = CalendarBridge.shared.hasRemindersAccess
+    /// 鼠标悬停及刚被点掉的那条，用来给圆圈做反馈
+    @State private var hoveredReminder: String?
+    @State private var completing: Set<String> = []
 
     /// 参考图的朱红／砖红，不做成系统蓝，和节气页区分开
     private let seal = Color(red: 0.85, green: 0.30, blue: 0.24)
@@ -218,6 +221,7 @@ struct CalendarPanelView: View {
                         reminderRow(reminder)
                     }
                 }
+                .animation(.easeOut(duration: 0.2), value: reminders.map(\.id))
             }
         }
         .padding(.horizontal, 16)
@@ -236,9 +240,7 @@ struct CalendarPanelView: View {
 
     private func reminderRow(_ reminder: CalendarBridge.TodayReminder) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Circle()
-                .strokeBorder(Color.primary.opacity(0.22), lineWidth: 1.6)
-                .frame(width: 19, height: 19)
+            circleButton(reminder)
                 .padding(.top, 2)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -265,6 +267,47 @@ struct CalendarPanelView: View {
             Spacer(minLength: 6)
         }
         .padding(.vertical, 7)
+    }
+
+    /// 左侧空心圈：点一下就把这条提醒标记完成（写回系统「提醒事项」）
+    private func circleButton(_ reminder: CalendarBridge.TodayReminder) -> some View {
+        let hovered = hoveredReminder == reminder.id
+        return Button {
+            complete(reminder)
+        } label: {
+            ZStack {
+                Circle()
+                    .strokeBorder(Color.primary.opacity(hovered ? 0.42 : 0.22), lineWidth: 1.6)
+                if hovered {
+                    Circle()
+                        .fill(Color.accentColor.opacity(0.14))
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .foregroundStyle(Color.accentColor.opacity(0.9))
+                }
+            }
+            .frame(width: 19, height: 19)
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .onHover { inside in
+            hoveredReminder = inside ? reminder.id : (hoveredReminder == reminder.id ? nil : hoveredReminder)
+        }
+        .help("标记为已完成")
+    }
+
+    /// 先本地淡出移除，再写回系统；写失败就重新拉一遍，让它回到列表里
+    private func complete(_ reminder: CalendarBridge.TodayReminder) {
+        guard !completing.contains(reminder.id) else { return }
+        completing.insert(reminder.id)
+        withAnimation(.easeOut(duration: 0.2)) {
+            reminders.removeAll { $0.id == reminder.id }
+        }
+        let ok = CalendarBridge.shared.completeReminder(id: reminder.id)
+        DispatchQueue.main.asyncAfter(deadline: .now() + (ok ? 0.6 : 0.05)) {
+            completing.remove(reminder.id)
+            reloadReminders()
+        }
     }
 
     /// 标题下面那行小字：列表名 · 到期时间 · 重复 · 闹钟（照「提醒事项」里的排法）

@@ -254,6 +254,21 @@ final class CalendarBridge {
         }
     }
 
+    /// 点圆圈把提醒标记为已完成，写回系统「提醒事项」
+    @discardableResult
+    func completeReminder(id: String) -> Bool {
+        guard let item = store.calendarItem(withIdentifier: id) as? EKReminder else { return false }
+        guard !item.isCompleted else { return true }
+        item.isCompleted = true
+        item.completionDate = Date()
+        do {
+            try store.save(item, commit: true)
+            return true
+        } catch {
+            return false
+        }
+    }
+
     /// 生成两周快照并落盘，然后让小组件刷新
     func refreshAndWrite(reload: Bool = true) {
         let start = CalendarSnapshot.monday()

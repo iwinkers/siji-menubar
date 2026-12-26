@@ -1312,6 +1312,12 @@ MainActor.assumeIsolated {
         exit(0)
     }
 
+    if let i = CommandLine.arguments.firstIndex(of: "--selftest-complete") {
+        let out = CommandLine.arguments.count > i + 1 ? CommandLine.arguments[i + 1] : ""
+        MainActor.assumeIsolated { selftestComplete(to: out) }
+        exit(0)
+    }
+
     if CommandLine.arguments.contains("--dump-calendar") {
         dumpCalendar()
         exit(0)
@@ -1426,4 +1432,44 @@ func dumpReminders(to path: String, ask: Bool) {
     }
     _ = done.wait(timeout: .now() + 30)
     write()
+}
+
+
+// MARK: - 勾选提醒事项自检（自己建一条、勾掉、再删掉，不动用户原有数据）
+
+@MainActor
+func selftestComplete(to path: String) {
+    var out = ""
+    func emit(_ line: String) {
+        print(line)
+        out += line + "\n"
+        if !path.isEmpty { try? out.write(toFile: path, atomically: true, encoding: .utf8) }
+    }
+    let store = EKEventStore()
+    emit("auth: \(EKEventStore.authorizationStatus(for: .reminder).rawValue)")
+    guard let list = store.defaultCalendarForNewReminders() else {
+        emit("没有可写列表"); return
+    }
+    let item = EKReminder(eventStore: store)
+    item.calendar = list
+    item.title = "四季自测-可删除"
+    item.dueDateComponents = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: Date())
+    do {
+        try store.save(item, commit: true)
+    } catch {
+        emit("建条目失败: \(error)"); return
+    }
+    let id = item.calendarItemIdentifier
+    emit("created: \(id)")
+
+    let ok = CalendarBridge.shared.completeReminder(id: id)
+    emit("completeReminder -> \(ok)")
+
+    let after = store.calendarItem(withIdentifier: id) as? EKReminder
+    emit("isCompleted -> \(String(describing: after?.isCompleted))")
+    emit("completionDate -> \(String(describing: after?.completionDate))")
+
+    if let after { try? store.remove(after, commit: true) }
+    let gone = store.calendarItem(withIdentifier: id) as? EKReminder
+    emit("cleaned -> \(gone == nil)")
 }
