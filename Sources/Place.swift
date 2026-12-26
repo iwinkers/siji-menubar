@@ -42,18 +42,23 @@ final class Place: NSObject, ObservableObject, CLLocationManagerDelegate {
         status = manager.authorizationStatus
     }
 
-    /// 启动时调一次：没授权就先问，有授权就取一次位置
+    /// 启动时只登记状态，不弹权限：没有坐标时也等你切到潮汐页再说
     func start() {
         started = true
-        if manager.authorizationStatus == .notDetermined {
-            manager.requestWhenInUseAuthorization()
-        }
+        status = manager.authorizationStatus
         requestOnce()
     }
 
-    /// 每次打开面板再对一次位置（有缓存就不会频繁唤醒定位）
+    /// 每次打开潮汐页调：只有「一次坐标都没拿到、也没缓存」时才请求授权，
+    /// 之后一律用已授权（或已缓存）的坐标，不再反复弹窗
     func refresh() {
-        if !started { start() } else { requestOnce() }
+        started = true
+        status = manager.authorizationStatus
+        if spot == nil && status == .notDetermined {
+            manager.requestWhenInUseAuthorization()
+            return
+        }
+        requestOnce()
     }
 
     func requestOnce() {

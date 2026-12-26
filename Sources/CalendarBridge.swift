@@ -6,6 +6,8 @@ import AppKit
 extension Notification.Name {
     /// 菜单里刚拿到提醒事项权限，页面据此刷新一次
     static let sijiRemindersGranted = Notification.Name("sijiRemindersGranted")
+    /// 系统日历／提醒事项里的内容变了（或本 App 写完回），页面据此重读
+    static let sijiCalendarChanged = Notification.Name("sijiCalendarChanged")
 }
 
 /// 主 App 这边的日历桥：读系统日历 → 写快照 → 叫小组件重画
@@ -15,6 +17,9 @@ final class CalendarBridge {
 
     private let store = EKEventStore()
     private var timer: Timer?
+    /// 系统日历 / 提醒事项一改动就重读，连续编辑时靠这个节流
+    private var changeObserver: NSObjectProtocol?
+    private var changeTimer: Timer?
 
     var hasAccess: Bool {
         // 3 = 完整读取（authorized / fullAccess），4 = 只能写入
@@ -32,6 +37,29 @@ final class CalendarBridge {
         t.tolerance = 120
         RunLoop.main.add(t, forMode: .common)
         timer = t
+
+        // 光靠 30 分钟一次的轮询，在「日历」里改完东西回来还是旧的；
+        // 系统改了就立刻重读（节流 1 秒），面板和小组件都跟着走
+        if changeObserver == nil {
+            changeObserver = NotificationCenter.default.addObserver(
+                forName: .EKEventStoreChanged, object: store, queue: .main) { [weak self] _ in
+                    Task { @MainActor in self?.storeChanged() }
+                }
+        }
+    }
+
+    /// 系统日历／提醒事项变更：节流 1 秒后重读快照并通知页面
+    private func storeChanged() {
+        changeTimer?.invalidate()
+        let t = Timer(timeInterval: 1.0, repeats: false) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                self.refreshAndWrite(reload: true)
+                NotificationCenter.default.post(name: .sijiCalendarChanged, object: nil)
+            }
+        }
+        RunLoop.main.add(t, forMode: .common)
+        changeTimer = t
     }
 
     func requestAccess(_ completion: ((Bool) -> Void)? = nil) {
@@ -270,6 +298,21 @@ final class CalendarBridge {
         guard !item.isCompleted else { return true }
         item.isCompleted = true
         item.completionDate = Date()
+        do {
+            try store.save(item, commit: true)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// 撤销：把刚标记完成的提醒恢复成没做（面板上那 5 秒的「撤销」用）
+    @discardableResult
+    func uncompleteReminder(id: String) -> Bool {
+        guard let item = store.calendarItem(withIdentifier: id) as? EKReminder else { return false }
+        guard item.isCompleted else { return true }
+        item.isCompleted = false
+        item.completionDate = nil
         do {
             try store.save(item, commit: true)
             return true

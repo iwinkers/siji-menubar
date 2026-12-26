@@ -15,6 +15,10 @@ struct CalendarPanelView: View {
     /// 鼠标悬停及刚被点掉的那条，用来给圆圈做反馈
     @State private var hoveredReminder: String?
     @State private var completing: Set<String> = []
+    /// 刚点掉的那条：给 5 秒撤销的机会
+    @State private var undoID: String?
+    @State private var undoTitle = ""
+    @State private var undoTimer: Timer?
     /// 点选的那一天；nil 表示就是今天
     @State private var selectedDay: Date?
 
@@ -48,7 +52,16 @@ struct CalendarPanelView: View {
         .onReceive(NotificationCenter.default.publisher(for: .sijiRemindersGranted)) { _ in
             reloadReminders()
         }
-        .onDisappear { model.stopTicking() }
+        // 系统日历／提醒事项里一改动（或别处写完回）就重读，不用等 30 分钟的轮询
+        .onReceive(NotificationCenter.default.publisher(for: .sijiCalendarChanged)) { _ in
+            reloadEvents()
+            reloadReminders()
+        }
+        .onDisappear {
+            model.stopTicking()
+            undoTimer?.invalidate()
+            undoTimer = nil
+        }
     }
 
     // MARK: - 月卡
@@ -243,10 +256,13 @@ struct CalendarPanelView: View {
                     .foregroundStyle(.tertiary)
                     .padding(.vertical, 6)
             } else if reminders.isEmpty {
-                Text("今天没有提醒事项")
-                    .font(.system(size: 11.5, design: .rounded))
-                    .foregroundStyle(.tertiary)
-                    .padding(.vertical, 6)
+                // 刚点掉最后一条时下面已经有撤销条了，不再叠一句「今天没有提醒事项」
+                if undoID == nil {
+                    Text("今天没有提醒事项")
+                        .font(.system(size: 11.5, design: .rounded))
+                        .foregroundStyle(.tertiary)
+                        .padding(.vertical, 6)
+                }
             } else {
                 VStack(spacing: 0) {
                     ForEach(reminders) { reminder in
@@ -254,6 +270,26 @@ struct CalendarPanelView: View {
                     }
                 }
                 .animation(.easeOut(duration: 0.2), value: reminders.map(\.id))
+            }
+
+            // 刚点掉的条目的撤销入口，5 秒后自己消失
+            if undoID != nil {
+                HStack(spacing: 8) {
+                    Text("「\(undoTitle)」已完成")
+                        .font(.system(size: 11.5, design: .rounded))
+                        .foregroundStyle(Color.primary.opacity(0.5))
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    Button("撤销") { undoCompletion() }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Color.accentColor)
+                        .focusable(false)
+                        .focusEffectDisabled()
+                        .help("把它恢复成未完成")
+                }
+                .padding(.top, 7)
+                .transition(.opacity)
             }
         }
         .padding(.horizontal, 16)
@@ -328,7 +364,8 @@ struct CalendarPanelView: View {
         .help("标记为已完成")
     }
 
-    /// 先本地淡出移除，再写回系统；写失败就重新拉一遍，让它回到列表里
+    /// 先本地淡出移除，再写回系统；写失败就重新拉一遍，让它回到列表里。
+    /// 写成功的话底部留 5 秒「撤销」，点错了能救回来（不会写坏系统里的提醒）
     private func complete(_ reminder: CalendarBridge.TodayReminder) {
         guard !completing.contains(reminder.id) else { return }
         completing.insert(reminder.id)
@@ -336,10 +373,39 @@ struct CalendarPanelView: View {
             reminders.removeAll { $0.id == reminder.id }
         }
         let ok = CalendarBridge.shared.completeReminder(id: reminder.id)
+        if ok {
+            withAnimation(.easeOut(duration: 0.15)) {
+                undoID = reminder.id
+                undoTitle = reminder.title
+            }
+            scheduleUndoDismiss()
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + (ok ? 0.6 : 0.05)) {
             completing.remove(reminder.id)
             reloadReminders()
         }
+    }
+
+    /// 5 秒后自动收起「撤销」提示
+    private func scheduleUndoDismiss() {
+        undoTimer?.invalidate()
+        let t = Timer(timeInterval: 5, repeats: false) { _ in
+            Task { @MainActor in
+                withAnimation(.easeOut(duration: 0.15)) { undoID = nil }
+            }
+        }
+        RunLoop.main.add(t, forMode: .common)
+        undoTimer = t
+    }
+
+    /// 撤销：把刚才标记完成的那条恢复成没做
+    private func undoCompletion() {
+        guard let id = undoID else { return }
+        undoTimer?.invalidate()
+        undoTimer = nil
+        let ok = CalendarBridge.shared.uncompleteReminder(id: id)
+        withAnimation(.easeOut(duration: 0.15)) { undoID = nil }
+        if ok { reloadReminders() }
     }
 
     /// 标题下面那行小字：列表名 · 到期时间 · 重复 · 闹钟（照「提醒事项」里的排法）
