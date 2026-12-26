@@ -105,9 +105,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
         // 位置：日出日落、月出月落都按当地算，定位结果一变就重算一次
         placeCancellable = Place.shared.objectWillChange.sink { [weak self] _ in
-            DispatchQueue.main.async { self?.model.now = Date() }
+            DispatchQueue.main.async {
+                self?.model.now = Date()
+                // 换地方了，日出日落 / 月出月落的通知也跟着重排
+                SkyNotify.shared.resync()
+            }
         }
         Place.shared.start()
+
+        // 开机/更新后重启：开关还开着就把未来几天的提醒重排一遍（首次还没授权时顺手问一次）
+        SkyNotify.shared.requestIfEnabled()
+
+        // 夜里跨天：到第二天重新排，别让队列只排到启动那天
+        daySink = Timer.publish(every: 3600, on: .main, in: .common).autoconnect()
+            .sink { _ in SkyNotify.shared.resync() }
 
         // 启动就把线上版本悄悄探好，之后点「检查更新」是秒回
         model.warmCheckForUpdates()
@@ -500,6 +511,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     // 浅色/深色两套 App 图标：随系统外观切换运行时图标（Dock、检查更新弹窗都用它）
     private var appearanceObservation: NSKeyValueObservation?
     private var placeCancellable: AnyCancellable?
+    /// 每小时醒一次，跨天后把日出日落通知重排
+    private var daySink: AnyCancellable?
 
     /// 当前系统外观对应的 App 图标（深色模式用深灰底那版）；只用于弹窗图标，不覆盖 applicationIconImage
     func appearanceIcon() -> NSImage? {
@@ -557,6 +570,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             grantReminders.target = self
             menu.addItem(grantReminders)
         }
+
+        // 日出日落 / 月升月落的系统通知：各一行开关
+        let sunNotify = NSMenuItem(title: "日出日落提醒", action: #selector(toggleSunNotify), keyEquivalent: "")
+        sunNotify.target = self
+        sunNotify.state = SkyNotify.shared.sunEnabled ? .on : .off
+        menu.addItem(sunNotify)
+
+        let moonNotify = NSMenuItem(title: "月升月落提醒", action: #selector(toggleMoonNotify), keyEquivalent: "")
+        moonNotify.target = self
+        moonNotify.state = SkyNotify.shared.moonEnabled ? .on : .off
+        menu.addItem(moonNotify)
         // 液态玻璃：菜单里放一根滑杆，0% = 纯系统毛玻璃，100% = 最磨砂
         let glassItem = NSMenuItem(title: "液态玻璃", action: nil, keyEquivalent: "")
         glassItem.view = makeGlassSliderView()
@@ -805,6 +829,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             }
         } else {
             inform("已关闭开机自启。")
+        }
+    }
+
+    @objc func toggleSunNotify() {
+        toggleSkyNotify(.sun, name: "日出日落")
+    }
+
+    @objc func toggleMoonNotify() {
+        toggleSkyNotify(.moon, name: "月升月落")
+    }
+
+    private func toggleSkyNotify(_ kind: SkyNotify.Kind, name: String) {
+        let turningOn = (kind == .sun ? !SkyNotify.shared.sunEnabled : !SkyNotify.shared.moonEnabled)
+        SkyNotify.shared.enable(kind) { [weak self] granted in
+            guard let self else { return }
+            if turningOn && !granted {
+                self.inform("没拿到通知权限，\(name)提醒不会弹。可以到「系统设置 › 通知 › 四季」里打开允许通知后再点一次。")
+            } else if turningOn {
+                self.inform("已开启\(name)提醒，接下来 7 天的时刻都已经排好。")
+            }
         }
     }
 
@@ -1341,6 +1385,44 @@ MainActor.assumeIsolated {
     if let index = CommandLine.arguments.firstIndex(of: "--render-calendar"), index + 1 < CommandLine.arguments.count {
         renderCalendar(to: CommandLine.arguments[index + 1])
         exit(0)
+    }
+
+    if let index = CommandLine.arguments.firstIndex(of: "--render-context"), index + 1 < CommandLine.arguments.count {
+        // 自检：把右键面板离屏渲染成 PNG，核对新增的两行开关排版
+        let path = CommandLine.arguments[index + 1]
+        NSApp.appearance = NSAppearance(named: CommandLine.arguments.contains("--light") ? .aqua : .darkAqua)
+        let host = NSHostingView(rootView: ContextPanelView(
+            app: delegate, model: delegate.model, words: delegate.words, dismiss: {}))
+        host.frame = NSRect(x: 0, y: 0, width: 224, height: 420)
+        host.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        let fit = host.fittingSize
+        let size = NSSize(width: 224, height: fit.height > 10 ? fit.height : 420)
+        host.frame = NSRect(origin: .zero, size: size)
+        host.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+            print("context-panel: 取不到位图")
+            exit(1)
+        }
+        host.cacheDisplay(in: host.bounds, to: rep)
+        guard let data = rep.representation(using: .png, properties: [:]) else { exit(1) }
+        try? data.write(to: URL(fileURLWithPath: path))
+        print("context-panel: size=\(size) -> \(path)")
+        exit(0)
+    }
+
+    if CommandLine.arguments.contains("--notify-plan") {
+        // 自检：只算不发，看看未来 7 天排了哪些时刻（不需要通知权限）
+        SkyNotify.shared.dumpPlan()
+        exit(0)
+    }
+
+    if CommandLine.arguments.contains("--notify-sync") {
+        // 自检：按当前开关重排，再把队列里排到的条目打印出来
+        SkyNotify.shared.resync()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { SkyNotify.shared.dumpPending() }
+        app.run()
     }
 
     if CommandLine.arguments.contains("--selftest-glass") {

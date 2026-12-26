@@ -1,0 +1,176 @@
+import Foundation
+import UserNotifications
+
+/// 日出日落 / 月升月落的本地通知。
+/// 打开开关后按当前定位把未来几天的事件逐条排进系统的通知队列，
+/// 换位置、改开关、隔天再打开面板都会重排一遍（旧的先清掉，不会重复弹）。
+final class SkyNotify {
+    static let shared = SkyNotify()
+
+    /// 往后排几天：7 天够用，也不至于一次塞太多条
+    private static let days = 7
+    /// 已经过去的事件不再排（留 30 秒余量，避免排一条马上就要弹的）
+    private static let minLead: TimeInterval = 30
+    private let prefix = "siji.sky."
+
+    private var center: UNUserNotificationCenter { .current() }
+    private var defaults: UserDefaults { .standard }
+
+    private init() {}
+
+    // MARK: - 开关
+
+    var sunEnabled: Bool {
+        get { flag("notify.sun") }
+        set { defaults.set(newValue, forKey: "notify.sun"); resync() }
+    }
+
+    var moonEnabled: Bool {
+        get { flag("notify.moon") }
+        set { defaults.set(newValue, forKey: "notify.moon"); resync() }
+    }
+
+    /// 默认开着：没存过就按开算，用户点掉才关
+    private func flag(_ key: String) -> Bool {
+        defaults.object(forKey: key) == nil ? true : defaults.bool(forKey: key)
+    }
+
+    var anyEnabled: Bool { sunEnabled || moonEnabled }
+
+    /// 启动时：开关开着还没授权就趁这次问一次，之后不再反复弹
+    func requestIfEnabled() {
+        guard anyEnabled else {
+            resync()
+            return
+        }
+        center.getNotificationSettings { settings in
+            if settings.authorizationStatus == .notDetermined {
+                self.center.requestAuthorization(options: [.alert, .sound]) { _, _ in
+                    DispatchQueue.main.async { self.resync() }
+                }
+            } else {
+                DispatchQueue.main.async { self.resync() }
+            }
+        }
+    }
+
+    /// 打开开关时顺手要权限；要是用户之前在系统设置里拒过，就提示去设置里改
+    func enable(_ kind: Kind, done: ((Bool) -> Void)? = nil) {
+        switch kind {
+        case .sun: sunEnabled.toggle()
+        case .moon: moonEnabled.toggle()
+        }
+        guard anyEnabled else {
+            done?(true)
+            return
+        }
+        center.getNotificationSettings { settings in
+            switch settings.authorizationStatus {
+            case .notDetermined:
+                self.center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
+                    DispatchQueue.main.async {
+                        self.resync()
+                        done?(granted)
+                    }
+                }
+            case .denied:
+                DispatchQueue.main.async { done?(false) }
+            default:
+                DispatchQueue.main.async {
+                    self.resync()
+                    done?(true)
+                }
+            }
+        }
+    }
+
+    enum Kind { case sun, moon }
+
+    // MARK: - 排程
+
+    /// 按当前位置重排未来几天：先摘掉自己排的那些，再按开关逐条加
+    func resync() {
+        center.getPendingNotificationRequests { pending in
+            let mine = pending.map(\.identifier).filter { $0.hasPrefix(self.prefix) }
+            if !mine.isEmpty {
+                self.center.removePendingNotificationRequests(withIdentifiers: mine)
+            }
+            guard self.anyEnabled else { return }
+            self.schedule()
+        }
+    }
+
+    private func schedule() {
+        let now = Date()
+        let calendar = Calendar.current
+        let time = DateFormatter()
+        time.locale = Locale(identifier: "zh_CN")
+        time.dateFormat = "HH:mm"
+
+        for (date, title) in plan(now: now, calendar: calendar) {
+            let content = UNMutableNotificationContent()
+            content.title = title
+            content.body = "\(time.string(from: date)) · \(Place.shared.spot.name)"
+            // 不响铃：半夜的月落也不该把人叫醒，横幅提醒就够
+            let key = "\(prefix)\(title).\(Int(date.timeIntervalSince1970))"
+            let trigger = UNTimeIntervalNotificationTrigger(
+                timeInterval: max(1, date.timeIntervalSinceNow), repeats: false)
+            center.add(UNNotificationRequest(identifier: key, content: content, trigger: trigger))
+        }
+    }
+
+    /// 以后几天要提醒的事件（按开关、按当前定位算），自检也走这一份
+    func plan(now: Date = Date(), calendar: Calendar = .current) -> [(Date, String)] {
+        let spot = Place.shared.spot
+        var plans: [(Date, String)] = []
+        for offset in 0 ..< Self.days {
+            guard let day = calendar.date(byAdding: .day, value: offset, to: now) else { continue }
+            let sky = Sky.today(day, calendar: calendar, latitude: spot.lat, longitude: spot.lon)
+            if sunEnabled {
+                if let t = sky.sunrise, t.timeIntervalSince(now) > Self.minLead { plans.append((t, "日出")) }
+                if let t = sky.sunset, t.timeIntervalSince(now) > Self.minLead { plans.append((t, "日落")) }
+            }
+            if moonEnabled {
+                if let t = sky.moonrise, t.timeIntervalSince(now) > Self.minLead { plans.append((t, "月出")) }
+                if let t = sky.moonset, t.timeIntervalSince(now) > Self.minLead { plans.append((t, "月落")) }
+            }
+        }
+        // 相邻两天可能会算出同一个事件（月出在跨天时落两次），按「事件 + 分钟」去重
+        var seen = Set<String>()
+        var unique: [(Date, String)] = []
+        for (date, title) in plans.sorted(by: { $0.0 < $1.0 }) {
+            let key = "\(title)@\(Int(date.timeIntervalSince1970 / 60))"
+            if seen.insert(key).inserted { unique.append((date, title)) }
+        }
+        return unique
+    }
+
+    // MARK: - 自检
+
+    /// `--notify-plan` 用：不碰系统权限，只把以后几天会提醒的事件打印出来
+    func dumpPlan() {
+        let fmt = DateFormatter()
+        fmt.locale = Locale(identifier: "zh_CN")
+        fmt.dateFormat = "MM-dd HH:mm EEE"
+        let p = plan()
+        for (date, title) in p {
+            print("PLAN\t\(fmt.string(from: date))\t\(title)")
+        }
+        print("TOTAL\t\(p.count)\tsun=\(sunEnabled)\tmoon=\(moonEnabled)\tplace=\(Place.shared.spot.name)")
+    }
+
+    /// `--notify-sync --print` 用：把当前排进队列的条目打出来
+    func dumpPending() {
+        center.getPendingNotificationRequests { pending in
+            let mine = pending.filter { $0.identifier.hasPrefix(self.prefix) }
+                .sorted { $0.identifier < $1.identifier }
+            for r in mine {
+                let when = (r.trigger as? UNTimeIntervalNotificationTrigger)?.nextTriggerDate()
+                let stamp = when.map { DateFormatter.localizedString(from: $0, dateStyle: .none, timeStyle: .short) } ?? "-"
+                print("PENDING\t\(r.content.title)\t\(r.content.body)\t\(stamp)")
+            }
+            print("TOTAL\t\(mine.count)")
+            exit(0)
+        }
+    }
+}

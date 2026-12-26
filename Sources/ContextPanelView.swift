@@ -9,6 +9,9 @@ struct ContextPanelView: View {
     var dismiss: () -> Void
 
     @State private var hovered: String?
+    /// 两个通知开关的镜像：菜单行勾选状态要能马上反映
+    @State private var sunOn = SkyNotify.shared.sunEnabled
+    @State private var moonOn = SkyNotify.shared.moonEnabled
 
     private let width: CGFloat = 224
     /// 菜单里勾选图标占的左侧栏，所有行都留出这块，文字才对得齐
@@ -35,6 +38,17 @@ struct ContextPanelView: View {
             menuRow("reminders", title: "授权读取提醒事项",
                     note: CalendarBridge.shared.hasRemindersAccess ? "（已授权）" : nil,
                     enabled: !CalendarBridge.shared.hasRemindersAccess) { dismiss(); app.requestRemindersAccess() }
+
+            separator
+
+            // 日出日落 / 月升月落的系统通知开关（第一次开会弹系统的通知授权）
+            menuRow("notifySun", title: "日出日落提醒", check: sunOn) {
+                dismiss(); app.toggleSunNotify(); refreshSky()
+            }
+
+            menuRow("notifyMoon", title: "月升月落提醒", check: moonOn) {
+                dismiss(); app.toggleMoonNotify(); refreshSky()
+            }
 
             glassRow
 
@@ -101,6 +115,11 @@ struct ContextPanelView: View {
             if inside { hovered = id } else if hovered == id { hovered = nil }
         }
         .onTapGesture { if enabled { action() } }
+    }
+
+    private func refreshSky() {
+        sunOn = SkyNotify.shared.sunEnabled
+        moonOn = SkyNotify.shared.moonEnabled
     }
 
     private var separator: some View {
