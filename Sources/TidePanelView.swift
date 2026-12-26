@@ -35,14 +35,15 @@ struct TidePanelView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            // 自上而下：十二时辰 → 日出月落（当地）→ 潮汐图（舟山 · 沈家门，带日期切换）
+            ShichenStrip(now: isToday ? now : nil, accent: accent)
+            sunMoonCard
             header
             chartCard
-            sunMoonCard
-            ShichenStrip(now: isToday ? now : nil, accent: accent)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 16)
-        .padding(.top, 6)
+        .padding(.top, 10)
         .padding(.bottom, 12)
         .frame(width: 384)
         .onAppear {
