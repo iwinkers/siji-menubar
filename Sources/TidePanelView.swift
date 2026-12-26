@@ -35,9 +35,10 @@ struct TidePanelView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            // 自上而下：十二时辰 → 日出月落（当地）→ 潮汐图（舟山 · 沈家门，带日期切换）
+            // 自上而下：十二时辰 → 日出月落（当地）→ 当前潮位/最近高低潮 → 潮汐图（舟山 · 沈家门）
             ShichenStrip(now: isToday ? now : nil, accent: accent)
             sunMoonCard
+            tideNowCard
             header
             chartCard
             Spacer(minLength: 0)
@@ -117,6 +118,114 @@ struct TidePanelView: View {
         f.locale = Locale(identifier: "zh_CN")
         f.dateFormat = "yyyy年M月d日 EEE"
         return f.string(from: date)
+    }
+
+    // MARK: - 当前潮位 + 最近一次高潮/低潮（沈家门站）
+
+    private var tideNowCard: some View {
+        let base = isToday ? now : shownDay.addingTimeInterval(12 * 3600)
+        let level = Tide.level(at: base)
+        let rising = Tide.level(at: base.addingTimeInterval(600)) >= level
+        let near = Tide.nearestExtremes(around: base, calendar: calendar)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 4) {
+                Image(systemName: "water.waves")
+                    .font(.system(size: 8.5, weight: .semibold))
+                    .foregroundStyle(accent.opacity(0.85))
+                Text(isToday ? "当前潮位" : "当日潮位")
+                    .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.secondary)
+                if !isToday {
+                    Text("12:00")
+                        .font(.system(size: 10, weight: .regular, design: .rounded))
+                        .foregroundStyle(.tertiary)
+                }
+                Spacer(minLength: 0)
+            }
+
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: "water.waves")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(accent.opacity(0.9))
+                Text(String(format: "%.2f", level))
+                    .font(.system(size: 26, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                Text("米")
+                    .font(.system(size: 12.5, weight: .medium, design: .rounded))
+                    .foregroundStyle(.secondary)
+                if isToday {
+                    Image(systemName: rising ? "arrow.up.right" : "arrow.down.right")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(accent)
+                }
+                Spacer(minLength: 0)
+                Text(rising ? "涨潮" : "落潮")
+                    .font(.system(size: 10.5, weight: .medium, design: .rounded))
+                    .foregroundStyle(.tertiary)
+            }
+
+            Divider()
+                .opacity(0.45)
+                .padding(.horizontal, 2)
+
+            extremeRow("低潮", near.low, arrow: "arrow.down",
+                       tint: Color(red: 0.95, green: 0.63, blue: 0.18))
+            extremeRow("高潮", near.high, arrow: "arrow.up",
+                       tint: accent)
+        }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 9)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                .fill(Color.primary.opacity(0.05))
+        )
+    }
+
+    private func extremeRow(_ title: String, _ extreme: Tide.Extreme?,
+                            arrow: String, tint: Color) -> some View {
+        HStack(spacing: 6) {
+            ZStack {
+                Circle().fill(tint.opacity(0.18)).frame(width: 15, height: 15)
+                Image(systemName: arrow)
+                    .font(.system(size: 8, weight: .bold))
+                    .foregroundStyle(tint)
+            }
+            Text(title)
+                .font(.system(size: 10.5, weight: .medium, design: .rounded))
+                .foregroundStyle(.secondary)
+            Spacer(minLength: 6)
+            Text(dayTag(extreme?.date))
+                .font(.system(size: 10.5, weight: .regular, design: .rounded))
+                .foregroundStyle(.tertiary)
+            Text(clock(extreme?.date))
+                .font(.system(size: 13, weight: .medium, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(.primary)
+            Text(String(format: "%.2f 米", extreme?.level ?? 0))
+                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .frame(width: 58, alignment: .trailing)
+        }
+    }
+
+    /// 今天 / 明天 / 昨天 / 周几
+    private func dayTag(_ date: Date?) -> String {
+        guard let date else { return "" }
+        let d = calendar.startOfDay(for: date)
+        let today = calendar.startOfDay(for: now)
+        let diff = calendar.dateComponents([.day], from: today, to: d).day ?? 0
+        switch diff {
+        case 0: return "今天"
+        case 1: return "明天"
+        case -1: return "昨天"
+        default:
+            let f = DateFormatter()
+            f.locale = Locale(identifier: "zh_CN")
+            f.dateFormat = "EEE"
+            return f.string(from: date)
+        }
     }
 
     // MARK: - 图表

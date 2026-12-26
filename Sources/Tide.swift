@@ -92,28 +92,45 @@ enum Tide {
             samples.append(level(at: start.addingTimeInterval(Double(i) * step)))
         }
 
-        // 逐分钟找当天的极值（5 分钟采样会差几分钟，画点得准一点）
-        var extremes: [Extreme] = []
-        let minute: TimeInterval = 60
-        var before = level(at: start.addingTimeInterval(-2 * minute))
-        var prev = level(at: start.addingTimeInterval(-minute))
-        var t = start
-        while t < start.addingTimeInterval(86_400) {
-            let cur = level(at: t)
-            // prev 是 t-1min 那一刻；比左右两边都高/低就是拐点
-            if prev > before, prev >= cur {
-                extremes.append(Extreme(date: t.addingTimeInterval(-minute), level: prev, high: true))
-            } else if prev < before, prev <= cur {
-                extremes.append(Extreme(date: t.addingTimeInterval(-minute), level: prev, high: false))
-            }
-            before = prev
-            prev = cur
-            t = t.addingTimeInterval(minute)
-        }
+        let extremes = Tide.extremes(from: start, to: start.addingTimeInterval(86_400))
 
         let sun = Sky.sunTimes(on: start, calendar: calendar,
                                latitude: sunLatitude, longitude: sunLongitude)
         return Day(day: start, samples: samples, extremes: extremes,
                    sunrise: sun.rise, sunset: sun.set)
+    }
+
+    /// [start, end) 区间内的全部高潮/低潮：逐分钟找拐点（5 分钟采样会差几分钟，画点得准一点）
+    static func extremes(from start: Date, to end: Date) -> [Extreme] {
+        var result: [Extreme] = []
+        let minute: TimeInterval = 60
+        var before = level(at: start.addingTimeInterval(-2 * minute))
+        var prev = level(at: start.addingTimeInterval(-minute))
+        var t = start
+        while t < end {
+            let cur = level(at: t)
+            // prev 是 t-1min 那一刻；比左右两边都高/低就是拐点
+            if prev > before, prev >= cur {
+                result.append(Extreme(date: t.addingTimeInterval(-minute), level: prev, high: true))
+            } else if prev < before, prev <= cur {
+                result.append(Extreme(date: t.addingTimeInterval(-minute), level: prev, high: false))
+            }
+            before = prev
+            prev = cur
+            t = t.addingTimeInterval(minute)
+        }
+        return result
+    }
+
+    /// 离某时刻最近的一次高潮与最近的一次低潮（前后各看一天，取时间差最小的）
+    static func nearestExtremes(around date: Date, calendar: Calendar = .current)
+        -> (high: Extreme?, low: Extreme?) {
+        let span: TimeInterval = 26 * 3600
+        let all = extremes(from: date.addingTimeInterval(-span), to: date.addingTimeInterval(span))
+        func closest(_ high: Bool) -> Extreme? {
+            all.filter { $0.high == high }
+                .min { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) }
+        }
+        return (closest(true), closest(false))
     }
 }
