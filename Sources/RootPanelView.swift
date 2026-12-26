@@ -7,6 +7,7 @@ struct RootPanelView: View {
 
     enum Tab: String, CaseIterable, Identifiable {
         case solar = "节气"
+        case tide = "潮汐"
         case words = "单词"
         var id: String { rawValue }
     }
@@ -28,9 +29,12 @@ struct RootPanelView: View {
             .padding(.top, 10)
             .padding(.bottom, 6)
 
-            if tab.wrappedValue == .solar {
+            switch tab.wrappedValue {
+            case .solar:
                 PanelView(model: model)
-            } else {
+            case .tide:
+                TidePanelView(model: model)
+            case .words:
                 WordsPanelView(words: words)
             }
         }

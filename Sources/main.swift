@@ -160,6 +160,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             }
         }
 
+        // 只给验收用：把潮汐图离屏渲染成 PNG（--at <epoch> 指定当天，--light 浅色）
+        if let idx = CommandLine.arguments.firstIndex(of: "--render-tide"),
+           CommandLine.arguments.count > idx + 1 {
+            let path = CommandLine.arguments[idx + 1]
+            let light = CommandLine.arguments.contains("--light")
+            var fixed: Date? = nil
+            if let i = CommandLine.arguments.firstIndex(of: "--at"),
+               CommandLine.arguments.count > i + 1,
+               let v = Double(CommandLine.arguments[i + 1]) {
+                fixed = Date(timeIntervalSince1970: v)
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
+                guard let self else { return }
+                let host = NSHostingView(rootView: TidePanelView(model: self.model, fixedNow: fixed)
+                    .environment(\.colorScheme, light ? .light : .dark))
+                let size = host.fittingSize
+                let box = AppearBox(frame: NSRect(origin: .zero, size: size))
+                box.forced = NSAppearance(named: light ? .aqua : .darkAqua)
+                host.frame = NSRect(origin: .zero, size: size)
+                box.addSubview(host)
+                box.layoutSubtreeIfNeeded()
+                host.layoutSubtreeIfNeeded()
+                if let rep = box.bitmapImageRepForCachingDisplay(in: box.bounds) {
+                    box.cacheDisplay(in: box.bounds, to: rep)
+                    if let data = rep.representation(using: .png, properties: [:]) {
+                        try? data.write(to: URL(fileURLWithPath: path))
+                        let f = DateFormatter(); f.dateFormat = "MM-dd HH:mm"
+                        print("tide \(f.string(from: fixed ?? self.model.now)) \(Int(size.width))x\(Int(size.height)) -> \(path)")
+                    }
+                }
+                exit(0)
+            }
+        }
+
         // 只给验收用：把菜单栏那颗地球单独离屏渲染成 PNG（可指定时刻与尺寸）
         if let idx = CommandLine.arguments.firstIndex(of: "--render-earth"),
            CommandLine.arguments.count > idx + 1 {

@@ -46,8 +46,10 @@ enum Sky {
 
     // MARK: - 太阳
 
-    /// NOAA 简化算法：日出日落（当地时间）
-    static func sunTimes(on day: Date, calendar: Calendar) -> (rise: Date?, set: Date?) {
+    /// NOAA 简化算法：日出日落（当地时间）。纬度/经度可传别处（潮汐图要算舟山的）
+    static func sunTimes(on day: Date, calendar: Calendar,
+                         latitude: Double = SkyToday.latitude,
+                         longitude: Double = SkyToday.longitude) -> (rise: Date?, set: Date?) {
         let jd = julianDay(day)
         let t = (jd - 2451545.0) / 36525.0
 
@@ -78,14 +80,14 @@ enum Sky {
         )
 
         let zenith = 90.833
-        let lat = SkyToday.latitude
+        let lat = latitude
         let cosH = (cos(radians(zenith)) - sin(radians(lat)) * sin(radians(declination)))
             / (cos(radians(lat)) * cos(radians(declination)))
         guard cosH >= -1, cosH <= 1 else { return (nil, nil) }
         let hourAngle = degrees(acos(cosH))
 
-        let riseMinutesUTC = 720 - 4 * (SkyToday.longitude + hourAngle) - eqTime
-        let setMinutesUTC = 720 - 4 * (SkyToday.longitude - hourAngle) - eqTime
+        let riseMinutesUTC = 720 - 4 * (longitude + hourAngle) - eqTime
+        let setMinutesUTC = 720 - 4 * (longitude - hourAngle) - eqTime
 
         return (localDate(minutesUTC: riseMinutesUTC, on: day, calendar: calendar),
                 localDate(minutesUTC: setMinutesUTC, on: day, calendar: calendar))
