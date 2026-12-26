@@ -172,41 +172,62 @@ struct CalendarPanelView: View {
         }
     }
 
-    /// 一条日程：左边一根日历色竖条，右侧标题 / 日历名 / 地点 / 时间
+    /// 一条日程：左边贴一根日历色竖条；右边时间、行程时间靠右，标题和地点靠左
     private func eventCard(_ event: CalendarBridge.TodayEvent) -> some View {
         let tint = Color(nsColor: NSColor(hex: event.colorHex) ?? .systemBlue)
         let ink = inkColor(tint)
-        let lines = detailLines(event)
-        return HStack(spacing: 0) {
-            RoundedRectangle(cornerRadius: 2, style: .continuous)
-                .fill(ink)
-                .frame(width: 3.5)
-                .padding(.vertical, 9)
-            VStack(alignment: .leading, spacing: 2) {
-                if let travel = travelText(event) {
-                    Text(travel)
-                        .font(.system(size: 12, weight: .semibold, design: .rounded))
-                        .foregroundStyle(ink)
-                        .padding(.bottom, 1)
-                }
+        return VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(event.title)
                     .font(.system(size: 13.5, weight: .semibold, design: .rounded))
                     .foregroundStyle(ink)
-                ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
-                    Text(line)
-                        .font(.system(size: 12, weight: index == lines.count - 1 ? .semibold : .regular, design: .rounded))
-                        .foregroundStyle(ink.opacity(index == lines.count - 1 ? 1 : 0.82))
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                Text(timeText(event))
+                    .font(.system(size: 12.5, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(ink)
+                    .lineLimit(1)
+                    .layoutPriority(1)
+            }
+            if !event.location.isEmpty || travelText(event) != nil {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(event.location)
+                        .font(.system(size: 11.5, design: .rounded))
+                        .foregroundStyle(ink.opacity(0.8))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Spacer(minLength: 8)
+                    if let travel = travelText(event) {
+                        Text(travel)
+                            .font(.system(size: 11, weight: .medium, design: .rounded))
+                            .foregroundStyle(ink.opacity(0.72))
+                            .lineLimit(1)
+                            .layoutPriority(1)
+                    }
                 }
             }
-            .padding(.leading, 9)
-            .padding(.vertical, 8)
-            Spacer(minLength: 0)
+            if let meta = metaText(event) {
+                Text(meta)
+                    .font(.system(size: 11, design: .rounded))
+                    .foregroundStyle(ink.opacity(0.6))
+                    .lineLimit(1)
+            }
         }
+        .padding(.leading, 13)
         .padding(.trailing, 12)
+        .padding(.vertical, 9)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 11, style: .continuous)
                 .fill(tint.opacity(scheme == .dark ? 0.16 : 0.13))
         )
+        .overlay(alignment: .leading) {
+            RoundedRectangle(cornerRadius: 2, style: .continuous)
+                .fill(ink)
+                .frame(width: 3.5)
+                .padding(.vertical, 8)
+        }
     }
 
     /// 竖条与文字的颜色：浅色模式压深成墨蓝那种，深色模式提亮，保证两种模式都读得清
@@ -218,15 +239,10 @@ struct CalendarPanelView: View {
         return Color(nsColor: base.blended(withFraction: 0.55, of: .black) ?? base)
     }
 
-    /// 日历名、地点、时间——空的就不占行
-    private func detailLines(_ event: CalendarBridge.TodayEvent) -> [String] {
-        var lines: [String] = []
-        if !event.calendarTitle.isEmpty && event.calendarTitle != event.title {
-            lines.append(event.calendarTitle)
-        }
-        if !event.location.isEmpty { lines.append(event.location) }
-        lines.append(timeText(event))
-        return lines
+    /// 日历名——跟标题不一样时单独一行放最下面
+    private func metaText(_ event: CalendarBridge.TodayEvent) -> String? {
+        guard !event.calendarTitle.isEmpty, event.calendarTitle != event.title else { return nil }
+        return event.calendarTitle
     }
 
     /// 「行程时间 25 分钟」——只有日历里给这条日程设了行程时间才有
