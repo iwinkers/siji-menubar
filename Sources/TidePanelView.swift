@@ -19,11 +19,9 @@ struct TidePanelView: View {
             ?? calendar.startOfDay(for: now)
     }
 
-    private var tide: Tide.Day {
-        Tide.day(shownDay, calendar: calendar,
-                 sunLatitude: place.spot.lat,
-                 sunLongitude: place.spot.lon)
-    }
+    /// 潮汐图整块是舟山沈家门站：曲线、高低潮、日出日落虚线与夜间底色都按站点算。
+    /// 下面「日出月落」卡才是当地时刻，两者各标各的地点，不算重复。
+    private var tide: Tide.Day { Tide.day(shownDay, calendar: calendar) }
 
     private var isToday: Bool { calendar.isDate(shownDay, inSameDayAs: now) }
 
