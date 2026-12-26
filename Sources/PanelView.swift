@@ -37,10 +37,6 @@ struct PanelView: View {
                 // 本周农历挪到节气释义上面：一眼先看到这一周，再读节气
                 weekStrip(snap: snap)
                 detail(focus: focus)
-                SkyCard(sky: model.sky,
-                        now: model.now,
-                        accent: ink(focus.moment.info.season.accent),
-                        ink: ink)
                 nextCard(next: snap.next)
                 grid(snap: snap)
                 shichenStrip(snap: snap)

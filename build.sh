@@ -1,6 +1,6 @@
 #!/bin/bash
 # 四季（Siji）构建脚本  版本见下面 VERSION：本机自签构建，产物在 build/四季.app
-VERSION="1.1.1"
+VERSION="1.2.0"
 set -e
 cd "$(dirname "$0")"
 command -v xcodegen >/dev/null || { echo "需要 xcodegen：brew install xcodegen"; exit 1; }

@@ -34,6 +34,7 @@ struct TidePanelView: View {
         VStack(alignment: .leading, spacing: 10) {
             header
             chartCard
+            moonCard
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 16)
@@ -155,6 +156,63 @@ struct TidePanelView: View {
             RoundedRectangle(cornerRadius: 13, style: .continuous)
                 .fill(Color.primary.opacity(0.05))
         )
+    }
+
+    /// 日月的点位：和潮汐同一站（舟山沈家门），标题里把地点写出来
+    private var skyTide: SkyToday {
+        Sky.today(shownDay.addingTimeInterval(12 * 3600),
+                  calendar: calendar,
+                  latitude: Tide.latitude,
+                  longitude: Tide.longitude)
+    }
+
+    // MARK: - 月出月落（日出日落在上面的图卡底部）
+
+    private var moonCard: some View {
+        let sky = skyTide
+        return VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 4) {
+                Image(systemName: "location.fill")
+                    .font(.system(size: 8.5, weight: .semibold))
+                    .foregroundStyle(accent.opacity(0.85))
+                Text("日出月落")
+                    .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.secondary)
+                Text(Tide.stationName)
+                    .font(.system(size: 10, weight: .regular, design: .rounded))
+                    .foregroundStyle(.tertiary)
+                Spacer(minLength: 0)
+            }
+
+            HStack(spacing: 0) {
+                moonItem("moonrise.fill", "月出", sky.moonrise)
+                Spacer(minLength: 8)
+                moonItem("moonset.fill", "月落", sky.moonset)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 8)
+            .background(
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    .fill(Color.primary.opacity(0.05))
+            )
+        }
+    }
+
+    private func moonItem(_ icon: String, _ title: String, _ date: Date?) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: icon)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(Color(red: 0.95, green: 0.63, blue: 0.18).opacity(0.9))
+                .frame(width: 14)
+            Text(title)
+                .font(.system(size: 10.5, weight: .medium, design: .rounded))
+                .foregroundStyle(.secondary)
+            Text(clock(date))
+                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(.primary)
+        }
     }
 
     private func axisRange(_ day: Tide.Day) -> (min: Double, max: Double) {

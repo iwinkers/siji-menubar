@@ -24,15 +24,17 @@ struct SkyToday {
 enum Sky {
     // MARK: - 入口
 
-    static func today(_ now: Date = Date(), calendar: Calendar = .current) -> SkyToday {
+    static func today(_ now: Date = Date(), calendar: Calendar = .current,
+                      latitude: Double = SkyToday.latitude,
+                      longitude: Double = SkyToday.longitude) -> SkyToday {
         let startOfDay = calendar.startOfDay(for: now)
         var sky = SkyToday()
 
-        let sun = sunTimes(on: startOfDay, calendar: calendar)
+        let sun = sunTimes(on: startOfDay, calendar: calendar, latitude: latitude, longitude: longitude)
         sky.sunrise = sun.rise
         sky.sunset = sun.set
 
-        let moon = moonTimes(on: startOfDay, calendar: calendar)
+        let moon = moonTimes(on: startOfDay, calendar: calendar, latitude: latitude, longitude: longitude)
         sky.moonrise = moon.rise
         sky.moonset = moon.set
 
@@ -134,7 +136,9 @@ enum Sky {
     // MARK: - 月亮
 
     /// 10 分钟步进扫一遍当天，找月亮高度穿过地平线的时刻
-    static func moonTimes(on day: Date, calendar: Calendar) -> (rise: Date?, set: Date?) {
+    static func moonTimes(on day: Date, calendar: Calendar,
+                          latitude: Double = SkyToday.latitude,
+                          longitude: Double = SkyToday.longitude) -> (rise: Date?, set: Date?) {
         let step: TimeInterval = 600
         let span: TimeInterval = 24 * 3600
         var previous: (date: Date, altitude: Double)?
@@ -145,13 +149,15 @@ enum Sky {
 
         while t <= span + 3600 {
             let date = day.addingTimeInterval(t)
-            let alt = moonAltitude(at: date)
+            let alt = moonAltitude(at: date, latitude: latitude, longitude: longitude)
             if let prev = previous, alt != prev.altitude {
                 // 地平线用 +0.125°（月亮视半径 + 折射）
                 let crossedUp = prev.altitude < 0.125 && alt >= 0.125
                 let crossedDown = prev.altitude > 0.125 && alt <= 0.125
                 if crossedUp || crossedDown {
-                    let hit = refine(prev: prev.date, next: date) { moonAltitude(at: $0) - 0.125 }
+                    let hit = refine(prev: prev.date, next: date) {
+                        moonAltitude(at: $0, latitude: latitude, longitude: longitude) - 0.125
+                    }
                     if crossedUp, rise == nil, hit >= day { rise = hit }
                     if crossedDown, set == nil, hit >= day { set = hit }
                 }
@@ -180,11 +186,13 @@ enum Sky {
     }
 
     /// 月亮高度角（度）
-    static func moonAltitude(at date: Date) -> Double {
+    static func moonAltitude(at date: Date,
+                             latitude: Double = SkyToday.latitude,
+                             longitude: Double = SkyToday.longitude) -> Double {
         let eq = moonEquatorial(at: date)
-        let lst = localSiderealTime(at: date)
+        let lst = localSiderealTime(at: date, longitude: longitude)
         let hourAngle = lst - eq.ra
-        let lat = radians(SkyToday.latitude)
+        let lat = radians(latitude)
         let dec = radians(eq.dec)
         let h = radians(hourAngle)
         let sinAlt = sin(lat) * sin(dec) + cos(lat) * cos(dec) * cos(h)
@@ -273,14 +281,15 @@ enum Sky {
     }
 
     /// 本地恒星时（度）
-    private static func localSiderealTime(at date: Date) -> Double {
+    private static func localSiderealTime(at date: Date,
+                                          longitude: Double = SkyToday.longitude) -> Double {
         let jd = julianDay(date)
         let t = (jd - 2451545.0) / 36525.0
         var gmst = 280.46061837 + 360.98564736629 * (jd - 2451545.0)
             + 0.000387933 * t * t
         gmst = fmod(gmst, 360)
         if gmst < 0 { gmst += 360 }
-        var lst = gmst + SkyToday.longitude
+        var lst = gmst + longitude
         lst = fmod(lst, 360)
         if lst < 0 { lst += 360 }
         return lst
