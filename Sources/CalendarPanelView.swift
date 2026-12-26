@@ -27,20 +27,38 @@ struct CalendarPanelView: View {
     /// 参考图的朱红／砖红，不做成系统蓝，和节气页区分开
     private let seal = Color(red: 0.85, green: 0.30, blue: 0.24)
 
+    /// 面板内容高度：固定值，避免选日子时面板变高被 NSPopover 换边放到菜单项右边。
+    /// 自检时可用 `defaults write com.iwinkers.siji debugPanelHeight -int 860` 试探上限。
+    static var panelHeight: CGFloat {
+        if let v = UserDefaults.standard.object(forKey: "debugPanelHeight") as? Int, v > 300 { return CGFloat(v) }
+        // 780 是舒适高度（4 条提醒 + 1 条日程都放得下）；再往下留 180 给面板上下边距和箭头，
+        // 屏幕再矮也不会因为面板超过可用高度被 NSPopover 换边。
+        let available = NSScreen.main?.visibleFrame.height ?? 900
+        return min(780, available - 180)
+    }
+
     private var calendar: Calendar { Calendar.current }
     private var today: Date { model.now }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             monthCard
-            scheduleSection
-            remindersSection
-            Spacer(minLength: 0)
+            // 日程和提醒放进固定高度的滚动区：点别的日子、月份行数变化都不再改面板高度。
+            // 面板一变高，NSPopover 会被系统重新挑边放（跑到菜单项右边、箭头指侧面），
+            // 看着就是「弹窗不在菜单栏图标正下方」。
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: 12) {
+                    scheduleSection
+                    remindersSection
+                }
+                .padding(.bottom, 2)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
         .padding(.horizontal, 16)
         .padding(.top, 10)
         .padding(.bottom, 12)
-        .frame(width: 384)
+        .frame(width: 384, height: Self.panelHeight)
         .onAppear {
             model.startTicking()
             // 自检用：--render-root 配 --month-offset 时直接翻到那个月再渲染
@@ -654,7 +672,8 @@ struct CalendarPanelView: View {
         return start == end ? start : "\(start)–\(end)"
     }
 
-    /// 本月 1 号前的空格 + 当月天数，凑成整周
+    /// 本月 1 号前的空格 + 当月天数，一律凑满 6 行（42 格）。
+    /// 固定 6 行是为了让月卡高度恒定：5 行和 6 行的月份切换时面板不该跳高跳矮。
     static func cells(for date: Date, calendar: Calendar) -> [Int?] {
         guard let interval = calendar.dateInterval(of: .month, for: date) else { return [] }
         let first = interval.start
@@ -662,7 +681,7 @@ struct CalendarPanelView: View {
         let count = calendar.range(of: .day, in: .month, for: date)?.count ?? 30
         var cells = [Int?](repeating: nil, count: weekday - 1)
         cells += (1 ... count).map { Optional($0) }
-        while cells.count % 7 != 0 { cells.append(nil) }
+        while cells.count < 42 { cells.append(nil) }
         return cells
     }
 }
