@@ -988,6 +988,13 @@ func renderRootPanel(to path: String, tab: String) {
                   hasAlarm: true, notes: "关垂梯、母婴室", colorHex: "#3B82F6")
         ]
     }
+    if let index = CommandLine.arguments.firstIndex(of: "--month-offset"),
+       index + 1 < CommandLine.arguments.count,
+       let offset = Int(CommandLine.arguments[index + 1]) {
+        UserDefaults.standard.set(offset, forKey: "debugMonthOffset")
+    } else {
+        UserDefaults.standard.removeObject(forKey: "debugMonthOffset")
+    }
     let appModel = AppModel()
     let wordModel = WordsModel()
     let root = RootPanelView(model: appModel, words: wordModel)

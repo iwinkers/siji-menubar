@@ -115,7 +115,8 @@ struct RootPanelView: View {
                     Color.clear
                         .glassEffect(.regular.tint(accent).interactive(), in: .capsule)
                         .glassEffectID("tabPill", in: tabNS)
-                        .glassEffectTransition(.matchedGeometry)
+                        // .materialize：换格时玻璃在新位置凝结成形，而不是整块平移过去
+                        .glassEffectTransition(.materialize)
                 } else {
                     Capsule().fill(accent)
                         .overlay(Capsule().strokeBorder(Color.white.opacity(0.35), lineWidth: 0.9))

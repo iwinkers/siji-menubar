@@ -21,6 +21,8 @@ struct CalendarPanelView: View {
     @State private var undoTimer: Timer?
     /// 点选的那一天；nil 表示就是今天
     @State private var selectedDay: Date?
+    /// 翻到第几个月（0 = 本月）；「今天」始终是真实今天，翻月不动它
+    @State private var monthOffset = 0
 
     /// 参考图的朱红／砖红，不做成系统蓝，和节气页区分开
     private let seal = Color(red: 0.85, green: 0.30, blue: 0.24)
@@ -41,6 +43,10 @@ struct CalendarPanelView: View {
         .frame(width: 384)
         .onAppear {
             model.startTicking()
+            // 自检用：--render-root 配 --month-offset 时直接翻到那个月再渲染
+            if let offset = UserDefaults.standard.object(forKey: "debugMonthOffset") as? Int, offset != 0 {
+                monthOffset = offset
+            }
             reloadEvents()
             reloadReminders()
         }
@@ -71,8 +77,7 @@ struct CalendarPanelView: View {
             header
             weekdayRow
             dayGrid
-        }
-        .padding(.horizontal, 16)
+        }        .padding(.horizontal, 16)
         .padding(.top, 15)
         .padding(.bottom, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -90,10 +95,15 @@ struct CalendarPanelView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 9) {
+        HStack(spacing: 7) {
+            monthStep(back: true)
             Text(monthTitle)
                 .font(.system(size: 17, weight: .semibold, design: .rounded))
                 .foregroundStyle(seal)
+                .contentShape(Rectangle())
+                .onTapGesture { goToCurrentMonth() }
+                .help(isCurrentMonth ? "本月" : "点一下回到本月")
+            monthStep(back: false)
             Spacer(minLength: 0)
             // 年份和月份同号字，贴右缘
             Text(yearTitle)
@@ -103,13 +113,51 @@ struct CalendarPanelView: View {
         }
     }
 
+    /// 月份两侧的翻月箭头：只挪「看哪个月」，不改「今天」，也不改已选的日期之外的任何东西
+    private func monthStep(back: Bool) -> some View {
+        Button {
+            withAnimation(.easeOut(duration: 0.18)) {
+                monthOffset += back ? -1 : 1
+                selectedDay = nil
+            }
+            reloadEvents()
+        } label: {
+            Image(systemName: back ? "chevron.left" : "chevron.right")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Color.primary.opacity(0.42))
+                .frame(width: 15, height: 15)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .focusEffectDisabled()
+        .help(back ? "上个月" : "下个月")
+    }
+
+    /// 月份标题点一下回本月
+    private func goToCurrentMonth() {
+        guard !isCurrentMonth else { return }
+        withAnimation(.easeOut(duration: 0.18)) {
+            monthOffset = 0
+            selectedDay = nil
+        }
+        reloadEvents()
+    }
+
+    /// 正在看的月份：今天按偏移挪，日历格子、年份、圆点都跟着它
+    private var baseMonth: Date {
+        calendar.date(byAdding: .month, value: monthOffset, to: today) ?? today
+    }
+
+    private var isCurrentMonth: Bool { monthOffset == 0 }
+
     private var monthTitle: String {
-        let comps = calendar.dateComponents([.month], from: today)
+        let comps = calendar.dateComponents([.month], from: baseMonth)
         return "\(comps.month ?? 1)月"
     }
 
     private var yearTitle: String {
-        let comps = calendar.dateComponents([.year], from: today)
+        let comps = calendar.dateComponents([.year], from: baseMonth)
         return "\(comps.year ?? 2026)年"
     }
 
@@ -125,7 +173,7 @@ struct CalendarPanelView: View {
     }
 
     private var dayGrid: some View {
-        let cells = Self.cells(for: today, calendar: calendar)
+        let cells = Self.cells(for: baseMonth, calendar: calendar)
         let rows = stride(from: 0, to: cells.count, by: 7).map { Array(cells[$0 ..< min($0 + 7, cells.count)]) }
         return VStack(spacing: 9) {
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
@@ -199,8 +247,8 @@ struct CalendarPanelView: View {
 
     private func dateForDay(_ day: Int) -> Date? {
         DateComponents(calendar: calendar,
-                       year: calendar.component(.year, from: today),
-                       month: calendar.component(.month, from: today),
+                       year: calendar.component(.year, from: baseMonth),
+                       month: calendar.component(.month, from: baseMonth),
                        day: day).date
     }
 
@@ -211,7 +259,7 @@ struct CalendarPanelView: View {
 
     private func reloadEvents() {
         events = CalendarBridge.shared.events(on: activeDay)
-        monthDots = CalendarBridge.shared.monthEventDots(for: today)
+        monthDots = CalendarBridge.shared.monthEventDots(for: baseMonth)
         hasAccess = CalendarBridge.shared.hasAccess || CalendarBridge.demoOverride != nil || CalendarBridge.demoEventsByDay != nil
     }
 
@@ -456,7 +504,11 @@ struct CalendarPanelView: View {
         return f.string(from: due)
     }
 
+    /// 翻到了别的月份、又还没点具体哪天：下方先不列日程
+    private var browsingOtherMonth: Bool { !isCurrentMonth && selectedDay == nil }
+
     private var scheduleTitle: String {
+        if browsingOtherMonth { return "日程" }
         if calendar.isDate(activeDay, inSameDayAs: today) { return "今日日程" }
         let f = DateFormatter()
         f.locale = Locale(identifier: "zh_CN")
@@ -472,12 +524,24 @@ struct CalendarPanelView: View {
                     .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                     .foregroundStyle(calendar.isDate(activeDay, inSameDayAs: today) ? .secondary : seal.opacity(0.9))
                 Spacer(minLength: 0)
-                Text(hasAccess ? "\(events.count) 项" : "未授权")
+                Text(browsingOtherMonth ? "—" : (hasAccess ? "\(events.count) 项" : "未授权"))
                     .font(.system(size: 10, weight: .medium, design: .rounded))
                     .foregroundStyle(.tertiary)
             }
 
-            if events.isEmpty {
+            if browsingOtherMonth {
+                // 翻到别的月份又没选日子时，不去列今天的日程（会和上面的月份对不上）
+                Text("点上面的日期看那天的日程")
+                    .font(.system(size: 11.5, design: .rounded))
+                    .foregroundStyle(.tertiary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 12)
+                    .padding(.horizontal, 12)
+                    .background(
+                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                            .fill(Color.primary.opacity(scheme == .dark ? 0.045 : 0.025))
+                    )
+            } else if events.isEmpty {
                 Text(hasAccess ? (calendar.isDate(activeDay, inSameDayAs: today) ? "今天没有日程" : "这天没有日程")
                             : "在菜单里点「授权读取日历」后显示日程")
                     .font(.system(size: 11.5, design: .rounded))
