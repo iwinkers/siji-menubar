@@ -183,6 +183,12 @@ struct CalendarPanelView: View {
                 .frame(width: 3.5)
                 .padding(.vertical, 9)
             VStack(alignment: .leading, spacing: 2) {
+                if let travel = travelText(event) {
+                    Text(travel)
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .foregroundStyle(ink)
+                        .padding(.bottom, 1)
+                }
                 Text(event.title)
                     .font(.system(size: 13.5, weight: .semibold, design: .rounded))
                     .foregroundStyle(ink)
@@ -221,6 +227,16 @@ struct CalendarPanelView: View {
         if !event.location.isEmpty { lines.append(event.location) }
         lines.append(timeText(event))
         return lines
+    }
+
+    /// 「行程时间 25 分钟」——只有日历里给这条日程设了行程时间才有
+    private func travelText(_ event: CalendarBridge.TodayEvent) -> String? {
+        guard let seconds = event.travelSeconds, seconds > 0 else { return nil }
+        let minutes = max(1, Int((seconds / 60).rounded()))
+        if minutes < 60 { return "行程时间\(minutes)分钟" }
+        let hours = minutes / 60
+        let rest = minutes % 60
+        return rest == 0 ? "行程时间\(hours)小时" : "行程时间\(hours)小时\(rest)分钟"
     }
 
     private func timeText(_ event: CalendarBridge.TodayEvent) -> String {

@@ -1,4 +1,5 @@
 import AppKit
+import EventKit
 import SwiftUI
 import WidgetKit
 import Combine
@@ -927,12 +928,14 @@ func renderRootPanel(to path: String, tab: String) {
             cal.date(bySettingHour: hour, minute: minute, second: 0, of: Date()) ?? Date()
         }
         CalendarBridge.demoOverride = [
-            .init(id: "a", title: "行程时间25分钟", calendarTitle: "夜班",
+            .init(id: "a", title: "夜班", calendarTitle: "工作",
                   location: "檀渎（在建）", start: base,
-                  end: at(21, 0), allDay: false, colorHex: "#2B4E8C"),
+                  end: at(21, 0), allDay: false, colorHex: "#2B4E8C",
+                  travelSeconds: 25 * 60),
             .init(id: "b", title: "交接班会", calendarTitle: "工作",
                   location: "车站会议室", start: at(18, 30),
-                  end: at(18, 45), allDay: false, colorHex: "#5B5BD6"),
+                  end: at(18, 45), allDay: false, colorHex: "#5B5BD6",
+                  travelSeconds: 70 * 60),
             .init(id: "c", title: "年度体检预约", calendarTitle: "个人",
                   location: "", start: at(9, 0), end: at(9, 0),
                   allDay: false, colorHex: "#E5484D")
@@ -1247,6 +1250,15 @@ MainActor.assumeIsolated {
         widgetCheck()
     }
 
+    if CommandLine.arguments.contains("--dump-today") {
+        dumpToday()
+        exit(0)
+    }
+    if let i = CommandLine.arguments.firstIndex(of: "--dump-out"), i + 1 < CommandLine.arguments.count {
+        dumpToday(to: CommandLine.arguments[i + 1])
+        exit(0)
+    }
+
     if CommandLine.arguments.contains("--dump-calendar") {
         dumpCalendar()
         exit(0)
@@ -1287,4 +1299,36 @@ MainActor.assumeIsolated {
     }
 
     app.run()
+}
+
+@MainActor
+func dumpToday(to path: String? = nil) {
+    var out = ""
+    func emit(_ line: String) { print(line); out += line + "\n" }
+    defer { if let p = path { try? out.write(toFile: p, atomically: true, encoding: .utf8) } }
+    let store = EKEventStore()
+    emit("auth: \(EKEventStore.authorizationStatus(for: .event).rawValue)")
+    let cal = Calendar.current
+    let start = cal.startOfDay(for: Date())
+    let end = cal.date(byAdding: .day, value: 1, to: start) ?? start
+    let predicate = store.predicateForEvents(withStart: start, end: end, calendars: nil)
+    for event in store.events(matching: predicate) {
+        emit("—— \(event.title ?? "nil")")
+        emit("   location: \(event.location ?? "nil")")
+        emit("   notes: \(event.notes ?? "nil")")
+        emit("   start: \(event.startDate) end: \(event.endDate) allDay: \(event.isAllDay)")
+        if event.responds(to: NSSelectorFromString("travelTime")) {
+            let value = event.value(forKey: "travelTime")
+            emit("   travelTime: \(String(describing: value))  type: \(type(of: value))")
+        }
+        if event.responds(to: NSSelectorFromString("startDateIncludingTravel")) {
+            emit("   startDateIncludingTravel: \(String(describing: event.value(forKey: "startDateIncludingTravel")))")
+        }
+        if event.responds(to: NSSelectorFromString("durationIncludingTravel")) {
+            emit("   durationIncludingTravel: \(String(describing: event.value(forKey: "durationIncludingTravel")))")
+        }
+        if event.responds(to: NSSelectorFromString("travelRoutingMode")) {
+            emit("   travelRoutingMode: \(String(describing: event.value(forKey: "travelRoutingMode")))")
+        }
+    }
 }
