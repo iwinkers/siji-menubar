@@ -38,11 +38,12 @@ struct TidePanelView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            // 自上而下：十二时辰 → 日出月落（当地）→ 当前潮位/最近高低潮 → 潮汐图（舟山 · 沈家门）
+            // 自上而下：十二时辰 → 日出月落（当地）→ 潮汐图标题 → 当前潮位/最近高低潮 → 日期切换 + 曲线
             ShichenStrip(now: isToday ? now : nil, accent: accent)
             sunMoonCard
+            tideTitle
             tideNowCard
-            header
+            dayNav
             chartCard
             Spacer(minLength: 0)
         }
@@ -89,21 +90,24 @@ struct TidePanelView: View {
 
     // MARK: - 抬头
 
-    private var header: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 4) {
-                Image(systemName: "water.waves")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(accent.opacity(0.9))
-                Text("潮汐图")
-                    .font(.system(size: 11.5, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.secondary)
-                Text(Tide.stationName)
-                    .font(.system(size: 10, weight: .regular, design: .rounded))
-                    .foregroundStyle(.tertiary)
-                Spacer(minLength: 0)
-            }
+    /// 「潮汐图 · 舟山 · 沈家门」——管的是下面整块（当前潮位卡片一直到曲线）
+    private var tideTitle: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "water.waves")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(accent.opacity(0.9))
+            Text("潮汐图")
+                .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                .foregroundStyle(.secondary)
+            Text(Tide.stationName)
+                .font(.system(size: 10, weight: .regular, design: .rounded))
+                .foregroundStyle(.tertiary)
+            Spacer(minLength: 0)
+        }
+    }
 
+    private var dayNav: some View {
+        VStack(spacing: 8) {
             HStack(spacing: 0) {
                 arrow("chevron.left") { offset -= 1 }
                 Spacer(minLength: 0)
