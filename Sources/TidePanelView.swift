@@ -8,11 +8,14 @@ struct TidePanelView: View {
     /// 验收用：固定「现在」，不受面板节拍影响
     var fixedNow: Date? = nil
     @State private var offset = 0
+    /// 潮汐页可见时的分钟级节拍，让红线「现在」和当前潮位每分钟往前走
+    @State private var minuteNow = Date()
+    @State private var minuteTimer: Timer?
     @Environment(\.colorScheme) private var scheme
 
     private var calendar: Calendar { .current }
 
-    private var now: Date { fixedNow ?? model.now }
+    private var now: Date { fixedNow ?? max(model.now, minuteNow) }
 
     private var shownDay: Date {
         calendar.date(byAdding: .day, value: offset, to: calendar.startOfDay(for: now))
@@ -49,9 +52,39 @@ struct TidePanelView: View {
         .frame(width: 384)
         .onAppear {
             place.refresh()
-            if fixedNow == nil { model.startTicking() }
+            if fixedNow == nil {
+                model.startTicking()
+                startMinuteTicking()
+            }
         }
-        .onDisappear { if fixedNow == nil { model.stopTicking() } }
+        .onDisappear {
+            if fixedNow == nil {
+                model.stopTicking()
+                stopMinuteTicking()
+            }
+        }
+    }
+
+    // MARK: - 分钟级节拍
+
+    /// 只在潮汐页可见时走：对齐到整分钟触发，切走面板就停，不耗电
+    private func startMinuteTicking() {
+        guard minuteTimer == nil else { return }
+        minuteNow = Date()
+        let nextMinute = calendar.nextDate(after: Date(),
+                                           matching: DateComponents(second: 0),
+                                           matchingPolicy: .nextTime)
+            ?? Date().addingTimeInterval(60)
+        let timer = Timer(fire: nextMinute, interval: 60, repeats: true) { _ in
+            DispatchQueue.main.async { minuteNow = Date() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        minuteTimer = timer
+    }
+
+    private func stopMinuteTicking() {
+        minuteTimer?.invalidate()
+        minuteTimer = nil
     }
 
     // MARK: - 抬头
