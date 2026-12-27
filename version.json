@@ -1,1 +1,1 @@
-{"version":"1.7.34","notes":"单词后台同步不再空转拉 WebView，日历快照兜底轮询放宽到 2 小时","url":"https://aka.doubaocdn.com/s/3loruLTinp"}
+{"version":"1.7.35","notes":"单词静默同步改为复用 Cookie 的直接请求，不再拉起隐藏 WebView","url":"https://aka.doubaocdn.com/s/lUK78Cknur"}
