@@ -1,5 +1,1 @@
-{
-  "version": "1.7.21",
-  "dmg": "Siji-1.7.21.dmg",
-  "notes": "图标按系统深浅色分别显示；检查更新多源探测"
-}
+{"version":"1.7.22","dmg":"https://gh-proxy.com/https://github.com/iwinkers/siji-menubar/releases/download/v1.7.22/Siji-1.7.22.dmg","notes":"新增「汇率」标签：100 元人民币可换黄金克数、新台币、土耳其里拉、美元，实时拉取可手动刷新"}
