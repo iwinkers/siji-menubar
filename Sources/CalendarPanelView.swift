@@ -27,14 +27,35 @@ struct CalendarPanelView: View {
     /// 参考图的朱红／砖红，不做成系统蓝，和节气页区分开
     private let seal = Color(red: 0.85, green: 0.30, blue: 0.24)
 
-    /// 面板内容高度：固定值，避免选日子时面板变高被 NSPopover 换边放到菜单项右边。
-    /// 自检时可用 `defaults write com.iwinkers.siji debugPanelHeight -int 860` 试探上限。
-    static var panelHeight: CGFloat {
+    /// 面板高度上限：内容有多少就多高，但不许超过屏幕可用高度，
+    /// 否则 NSPopover 会重新挑边，把面板挪到菜单项右边、箭头指侧面。
+    /// 自检时可用 `defaults write com.iwinkers.siji debugPanelHeight -int 860` 改这个上限。
+    static var maxPanelHeight: CGFloat {
         if let v = UserDefaults.standard.object(forKey: "debugPanelHeight") as? Int, v > 300 { return CGFloat(v) }
-        // 780 是舒适高度（4 条提醒 + 1 条日程都放得下）；再往下留 180 给面板上下边距和箭头，
-        // 屏幕再矮也不会因为面板超过可用高度被 NSPopover 换边。
         let available = NSScreen.main?.visibleFrame.height ?? 900
-        return min(780, available - 180)
+        return min(900, available - 180)
+    }
+
+    /// 量出来的内容高度：月卡 + 下半区（日程、提醒）
+    @State private var cardHeight: CGFloat = 0
+    @State private var lowerHeight: CGFloat = 0
+
+    // MARK: - 按内容定高
+
+    /// 下半区最多能给多少：上限减去月卡和上下边距（10 + 12 间距 + 12）
+    private var maxLower: CGFloat {
+        max(140, Self.maxPanelHeight - cardHeight - 34)
+    }
+
+    /// 下半区视口高度：内容矮就贴着内容，内容高才滚动
+    private var lowerViewport: CGFloat {
+        lowerHeight < 1 ? 200 : min(lowerHeight, maxLower)
+    }
+
+    /// 面板整体高度：月卡 + 间距 + 下半区 + 上下内边距
+    private var panelHeight: CGFloat {
+        let card = cardHeight < 1 ? 372 : cardHeight
+        return min(Self.maxPanelHeight, card + 12 + lowerViewport + 22)
     }
 
     private var calendar: Calendar { Calendar.current }
@@ -43,22 +64,31 @@ struct CalendarPanelView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             monthCard
-            // 日程和提醒放进固定高度的滚动区：点别的日子、月份行数变化都不再改面板高度。
-            // 面板一变高，NSPopover 会被系统重新挑边放（跑到菜单项右边、箭头指侧面），
-            // 看着就是「弹窗不在菜单栏图标正下方」。
+                .background(HeightReader<CardTag>())
+            // 下半区按内容高度给：内容少时不留空白，内容多到超过上限才滚动
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 12) {
                     scheduleSection
                     remindersSection
                 }
                 .padding(.bottom, 2)
+                .background(HeightReader<LowerTag>())
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .frame(height: lowerViewport)
         }
         .padding(.horizontal, 16)
         .padding(.top, 10)
         .padding(.bottom, 12)
-        .frame(width: 384, height: Self.panelHeight)
+        .frame(width: 384, height: panelHeight)
+        // 高度变化不要跟着外面 withAnimation 一帧一帧长：NSPopover 每帧改一次
+        // preferredContentSize 会被系统判成“内容塌了”，直接把弹窗关掉（点某天就消失）。
+        // 这里把布局动画关掉，尺寸一步到位。
+        .transaction { transaction in
+            transaction.animation = nil
+            transaction.disablesAnimations = true
+        }
+        .onPreferenceChange(HeightPreference<CardTag>.self) { cardHeight = $0 }
+        .onPreferenceChange(HeightPreference<LowerTag>.self) { lowerHeight = $0 }
         .onAppear {
             model.startTicking()
             // 自检用：--render-root 配 --month-offset 时直接翻到那个月再渲染
@@ -704,5 +734,22 @@ extension NSColor {
                   green: CGFloat((value >> 8) & 0xFF) / 255,
                   blue: CGFloat(value & 0xFF) / 255,
                   alpha: 1)
+    }
+}
+
+/// 量高度的探针：挂在 background 上，把自身高度写进 preference
+enum CardTag {}
+enum LowerTag {}
+
+struct HeightPreference<Tag>: PreferenceKey {
+    static var defaultValue: CGFloat { 0 }
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+struct HeightReader<Tag>: View {
+    var body: some View {
+        GeometryReader { proxy in
+            Color.clear.preference(key: HeightPreference<Tag>.self, value: proxy.size.height)
+        }
     }
 }
