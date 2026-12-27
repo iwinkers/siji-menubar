@@ -1,0 +1,5 @@
+{
+  "version": "1.7.19",
+  "dmg": "Siji-1.7.19.dmg",
+  "notes": "检查更新多源探测，避开 GitHub API 限流"
+}
