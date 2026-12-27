@@ -23,6 +23,10 @@ struct CalendarPanelView: View {
     @State private var undoTimer: Timer?
     /// 点选的那一天；nil 表示就是今天
     @State private var selectedDay: Date?
+    /// 日历下面那条「日程／提醒事项」胶囊选了哪一格（记住上次选的，和上面那条主标签一样）
+    @AppStorage("ringsLowerTab") private var rawLowerTab: String = LowerTab.schedule.rawValue
+    private var lowerTab: LowerTab { LowerTab(rawValue: rawLowerTab) ?? .schedule }
+    @State private var lowerTabFrames: [String: CGRect] = [:]
     /// 翻到第几个月（0 = 本月）；「今天」始终是真实今天，翻月不动它
     @State private var monthOffset = 0
 
@@ -44,9 +48,13 @@ struct CalendarPanelView: View {
 
     // MARK: - 按内容定高
 
-    /// 下半区最多能给多少：上限减去月卡和上下边距（10 + 12 间距 + 12）
+    /// 日历下面那条日程／提醒事项切换胶囊的高度与上下间距
+    private let lowerTabHeight: CGFloat = 34
+    private let lowerTabGap: CGFloat = 11
+
+    /// 下半区最多能给多少：上限减去月卡、切换胶囊和上下边距（10 + 12 间距 + 12）
     private var maxLower: CGFloat {
-        max(140, Self.maxPanelHeight - cardHeight - 34)
+        max(140, Self.maxPanelHeight - cardHeight - 34 - lowerTabHeight - lowerTabGap)
     }
 
     /// 下半区视口高度：内容矮就贴着内容，内容高才滚动
@@ -54,10 +62,10 @@ struct CalendarPanelView: View {
         lowerHeight < 1 ? 200 : min(lowerHeight, maxLower)
     }
 
-    /// 面板整体高度：月卡 + 间距 + 下半区 + 上下内边距
+    /// 面板整体高度：月卡 + 间距 + 切换胶囊 + 下半区 + 上下内边距
     private var panelHeight: CGFloat {
         let card = cardHeight < 1 ? 372 : cardHeight
-        return min(Self.maxPanelHeight, card + 12 + lowerViewport + 22)
+        return min(Self.maxPanelHeight, card + 12 + lowerTabHeight + lowerTabGap + lowerViewport + 22)
     }
 
     private var calendar: Calendar { Calendar.current }
@@ -67,13 +75,18 @@ struct CalendarPanelView: View {
         VStack(alignment: .leading, spacing: 12) {
             monthCard
                 .background(HeightReader<CardTag>())
+            lowerTabs
             // 下半区按内容高度给：内容少时不留空白，内容多到超过上限才滚动
             ScrollViewReader { proxy in
                 ScrollView(.vertical) {
                     VStack(alignment: .leading, spacing: 12) {
-                        scheduleSection
-                            .id("top")
-                        remindersSection
+                        if lowerTab == .schedule {
+                            scheduleSection
+                                .id("top")
+                        } else {
+                            remindersSection
+                                .id("top")
+                        }
                     }
                     .padding(.bottom, 2)
                     .background(HeightReader<LowerTag>())
@@ -81,6 +94,9 @@ struct CalendarPanelView: View {
                 .frame(height: lowerViewport)
                 // 切「某一天 ↔ 近 4 天」内容一长一短，滚动位置会留在半路（今天那段被顶出去），回顶
                 .onChange(of: selectedDay) { _ in
+                    DispatchQueue.main.async { proxy.scrollTo("top", anchor: .top) }
+                }
+                .onChange(of: lowerTab) { _ in
                     DispatchQueue.main.async { proxy.scrollTo("top", anchor: .top) }
                 }
                 // 刚弹出时系统可能为了露出下方可聚焦的圆圈把这里滚下去，同样回顶
@@ -130,6 +146,86 @@ struct CalendarPanelView: View {
             model.stopTicking()
             undoTimer?.invalidate()
             undoTimer = nil
+        }
+    }
+
+    // MARK: - 日程／提醒事项切换胶囊（照上面年轮·节气·潮汐那条做）
+
+    enum LowerTab: String, CaseIterable, Identifiable {
+        case schedule = "日程"
+        case reminders = "提醒事项"
+        var id: String { rawValue }
+    }
+
+    /// 和上面那条主标签同一个蓝紫丸子色
+    private let tabAccent = Color(red: 0.36, green: 0.36, blue: 0.86)
+
+    private var lowerAnimResponse: Double {
+        ProcessInfo.processInfo.environment["JIEQI_SLOW_ANIM"] != nil ? 1.6 : 0.34
+    }
+
+    private var lowerTabs: some View {
+        let items = HStack(spacing: 2) {
+            ForEach(LowerTab.allCases) { t in
+                lowerTabItem(t)
+            }
+        }
+        .padding(3)
+        .coordinateSpace(name: "lowerTabs")
+        .onPreferenceChange(LowerTabFrameKey.self) { frames in
+            if frames != lowerTabFrames { lowerTabFrames = frames }
+        }
+        .background(alignment: .topLeading) { lowerSelectionGlass }
+        .animation(.spring(response: lowerAnimResponse, dampingFraction: 0.72), value: lowerTab)
+
+        // 只给轨道上系统玻璃；选中的那格画成实色丸子（和上面那条主标签看起来一致，
+        // 也不在面板里再套 GlassEffectContainer——套了会把整块面板的排版带歪）
+        return Group {
+            if #available(macOS 26.0, *) {
+                items.glassEffect(.regular, in: .capsule)
+            } else {
+                items
+                    .background(Capsule().fill(.ultraThinMaterial))
+                    .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.8))
+            }
+        }
+        .frame(height: lowerTabHeight)
+    }
+
+    private func lowerTabItem(_ t: LowerTab) -> some View {
+        let on = lowerTab == t
+        return Button {
+            withAnimation(.spring(response: lowerAnimResponse, dampingFraction: 0.72)) {
+                rawLowerTab = t.rawValue
+            }
+        } label: {
+            Text(t.rawValue)
+                .font(.system(size: 12.5, weight: on ? .semibold : .medium, design: .rounded))
+                .foregroundStyle(on ? Color.white : Color.primary.opacity(0.7))
+                .frame(maxWidth: .infinity)
+                .frame(height: 28)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .focusEffectDisabled()
+        .background {
+            GeometryReader { g in
+                Color.clear.preference(key: LowerTabFrameKey.self,
+                                       value: [t.id: g.frame(in: .named("lowerTabs"))])
+            }
+        }
+    }
+
+    /// 选中的那格：一块实色丸子，靠 offset 在两格之间滑过去
+    @ViewBuilder
+    private var lowerSelectionGlass: some View {
+        if let f = lowerTabFrames[lowerTab.id] {
+            Capsule()
+                .fill(tabAccent)
+                .overlay(Capsule().strokeBorder(Color.white.opacity(0.35), lineWidth: 0.9))
+            .frame(width: f.width, height: f.height)
+            .offset(x: f.minX, y: f.minY)
         }
     }
 
@@ -266,6 +362,8 @@ struct CalendarPanelView: View {
             guard let date else { return }
             withAnimation(.easeOut(duration: 0.16)) {
                 selectedDay = calendar.isDate(date, inSameDayAs: today) ? nil : date
+                // 点了日期就是想看那天的日程，从「提醒事项」自动切回来
+                rawLowerTab = LowerTab.schedule.rawValue
             }
             reloadEvents()
         } label: {
@@ -827,6 +925,14 @@ struct CalendarPanelView: View {
         cells += (1 ... count).map { Optional($0) }
         while cells.count % 7 != 0 { cells.append(nil) }
         return cells
+    }
+}
+
+/// 年轮下方「日程／提醒事项」两格在胶囊坐标系里的位置
+struct LowerTabFrameKey: PreferenceKey {
+    static let defaultValue: [String: CGRect] = [:]
+    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
+        value.merge(nextValue()) { _, new in new }
     }
 }
 
