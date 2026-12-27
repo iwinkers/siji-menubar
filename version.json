@@ -1,1 +1,6 @@
-{"version":"1.7.35","notes":"单词静默同步改为复用 Cookie 的直接请求，不再拉起隐藏 WebView","url":"https://aka.doubaocdn.com/s/lUK78Cknur"}
+{
+  "version": "1.7.36",
+  "notes": "日历快照生成移到后台串行队列（独立 EKEventStore），主线程不再被 14 天日历查询与 JSON 写盘阻塞；重叠刷新合并为一趟补跑",
+  "downloadURL": "https://aka.doubaocdn.com/s/plZXZbLp2t",
+  "pageURL": "https://github.com/iwinkers/siji-menubar/releases/tag/v1.7.36"
+}
