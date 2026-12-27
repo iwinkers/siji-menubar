@@ -125,7 +125,8 @@ struct CalendarPanelView: View {
             header
             weekdayRow
             dayGrid
-        }        .padding(.horizontal, 16)
+        }        // 格子铺到虚线边框：只留 4pt 免得贴着虚线看着发闷（原来两边各留 16pt，两侧各缩进一大截）
+        .padding(.horizontal, 4)
         .padding(.top, 15)
         .padding(.bottom, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -159,10 +160,10 @@ struct CalendarPanelView: View {
                 .help(isCurrentMonth ? "本月" : "点一下回到本月")
             monthStep(back: false)
         }
-        // 表头和格子对齐：一行 7 格、格宽 50.3，数字本身只有十几点宽居中摆着，
-        // 所以年份／月份要往里收半个格宽减去一半数字宽（≈17pt），
+        // 表头和格子对齐：一行 7 格（格宽 ≈49pt），数字本身只有十几点宽居中摆着，
+        // 所以年份／月份要往里收半个格宽减去一半数字宽（≈16pt），
         // 让「2026年」压着周一那列数字的左缘、「12月⟨⟩」压着周日那列数字的右缘，不再左右出头。
-        .padding(.horizontal, 17)
+        .padding(.horizontal, 16)
     }
 
     /// 月份两侧的翻月箭头：只挪「看哪个月」，不改「今天」，也不改已选的日期之外的任何东西
