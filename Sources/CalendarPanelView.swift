@@ -180,16 +180,13 @@ struct CalendarPanelView: View {
 
         // 只给轨道上系统玻璃；选中的那格画成实色丸子（和上面那条主标签看起来一致，
         // 也不在面板里再套 GlassEffectContainer——套了会把整块面板的排版带歪）
-        return Group {
-            if #available(macOS 26.0, *) {
-                items.glassEffect(.regular, in: .capsule)
-            } else {
-                items
-                    .background(Capsule().fill(.ultraThinMaterial))
-                    .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.8))
+        return items
+            .background {
+                Capsule().fill(.ultraThinMaterial)
+                Capsule().fill(Color.primary.opacity(0.04))
             }
-        }
-        .frame(height: lowerTabHeight)
+            .overlay(Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.8))
+            .frame(height: lowerTabHeight)
     }
 
     private func lowerTabItem(_ t: LowerTab) -> some View {
