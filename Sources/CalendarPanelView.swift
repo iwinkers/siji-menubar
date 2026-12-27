@@ -90,16 +90,13 @@ struct CalendarPanelView: View {
                             }
                         }
                         .id(lowerTab)
-                        // 日程 ↔ 提醒事项：新的一段从下方淡入、旧的一段往上淡出
-                        .transition(.asymmetric(
-                            insertion: .opacity.combined(with: .offset(y: 16)),
-                            removal: .opacity.combined(with: .offset(y: -10))
-                        ))
+                        // 日程 ↔ 提醒事项：就一下干脆的交叉淡入淡出，不位移
+                        .transition(.opacity)
                         // 外层为防弹窗塌掉把动画全关了，这里只在刚点胶囊切格的瞬间放行
                         .transaction { transaction in
                             guard lowerSwitching else { return }
                             transaction.disablesAnimations = false
-                            transaction.animation = .spring(response: lowerAnimResponse, dampingFraction: 0.88)
+                            transaction.animation = .easeInOut(duration: 0.22)
                         }
                     }
                     .id("top")
