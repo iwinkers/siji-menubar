@@ -1,1 +1,1 @@
-{"version":"1.7.33","notes":"潮汐页曲线重算放宽到 5 分钟，自动更新探测放宽到 12 小时","url":"https://aka.doubaocdn.com/s/WYcuFNWsUs"}
+{"version":"1.7.34","notes":"单词后台同步不再空转拉 WebView，日历快照兜底轮询放宽到 2 小时","url":"https://aka.doubaocdn.com/s/3loruLTinp"}
