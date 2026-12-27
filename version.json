@@ -1,1 +1,1 @@
-{"version":"1.7.22","dmg":"https://gh-proxy.com/https://github.com/iwinkers/siji-menubar/releases/download/v1.7.22/Siji-1.7.22.dmg","notes":"新增「汇率」标签：100 元人民币可换黄金克数、新台币、土耳其里拉、美元，实时拉取可手动刷新"}
+{"version":"1.7.23","dmg":"https://gh-proxy.com/https://github.com/iwinkers/siji-menubar/releases/download/v1.7.23/Siji-1.7.23.dmg","notes":"汇率页改为每日更新：黄金与货币超过24小时才自动重拉，牌价存本地"}
