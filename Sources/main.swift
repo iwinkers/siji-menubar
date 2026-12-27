@@ -994,7 +994,7 @@ func renderRootPanel(to path: String, tab: String) {
         func at(_ hour: Int, _ minute: Int) -> Date {
             cal.date(bySettingHour: hour, minute: minute, second: 0, of: Date()) ?? Date()
         }
-        CalendarBridge.demoOverride = [
+        let todayDemo: [CalendarBridge.TodayEvent] = [
             .init(id: "a", title: "夜班", calendarTitle: "工作",
                   location: "檀渎（在建）", start: base,
                   end: at(21, 0), allDay: false, colorHex: "#2B4E8C",
@@ -1006,6 +1006,34 @@ func renderRootPanel(to path: String, tab: String) {
             .init(id: "c", title: "年度体检预约", calendarTitle: "个人",
                   location: "", start: at(9, 0), end: at(9, 0),
                   allDay: false, colorHex: "#E5484D")
+        ]
+        CalendarBridge.demoOverride = todayDemo
+        // 「近 4 天」验收：明天、大后天有日程，后天留空
+        func atDay(_ plus: Int, _ hour: Int, _ minute: Int) -> Date {
+            let d = cal.date(byAdding: .day, value: plus, to: Date()) ?? Date()
+            return cal.date(bySettingHour: hour, minute: minute, second: 0, of: d) ?? d
+        }
+        let dayNum = { (plus: Int) -> Int in
+            let d = cal.date(byAdding: .day, value: plus, to: Date()) ?? Date()
+            return cal.component(.day, from: d)
+        }
+        CalendarBridge.demoEventsByDay = [
+            dayNum(0): todayDemo,
+            dayNum(1): [
+                .init(id: "d1a", title: "白班", calendarTitle: "工作",
+                      location: "檀渎站", start: atDay(1, 7, 0),
+                      end: atDay(1, 15, 0), allDay: false, colorHex: "#2B4E8C",
+                      travelSeconds: 25 * 60),
+                .init(id: "d1b", title: "接女儿放学", calendarTitle: "家庭",
+                      location: "阳光幼儿园", start: atDay(1, 16, 30),
+                      end: atDay(1, 17, 0), allDay: false, colorHex: "#8E44AD")
+            ],
+            dayNum(3): [
+                .init(id: "d3a", title: "站长竞聘笔试", calendarTitle: "工作",
+                      location: "分公司培训楼 302", start: atDay(3, 9, 0),
+                      end: atDay(3, 11, 0), allDay: false, colorHex: "#5D4037",
+                      travelSeconds: 40 * 60)
+            ]
         ]
         let daysAgo = { (n: Int, h: Int, m: Int) -> Date in
             let d = cal.date(byAdding: .day, value: -n, to: Date()) ?? Date()
@@ -1489,6 +1517,22 @@ MainActor.assumeIsolated {
                           location: "檀渎（在建）2号线", start: at(27, 19, 0),
                           end: at(27, 23, 59), allDay: false, colorHex: "#2B4E8C",
                           travelSeconds: 25 * 60)
+                ],
+                // 「近 4 天」验收用：28、30 有日程，29 留空
+                28: [
+                    .init(id: "d28a", title: "白班", calendarTitle: "工作",
+                          location: "檀渎站", start: at(28, 7, 0),
+                          end: at(28, 15, 0), allDay: false, colorHex: "#2B4E8C",
+                          travelSeconds: 25 * 60),
+                    .init(id: "d28b", title: "接女儿放学", calendarTitle: "家庭",
+                          location: "阳光幼儿园", start: at(28, 16, 30),
+                          end: at(28, 17, 0), allDay: false, colorHex: "#8E44AD")
+                ],
+                30: [
+                    .init(id: "d30a", title: "站长竞聘笔试", calendarTitle: "工作",
+                          location: "分公司培训楼 302", start: at(30, 9, 0),
+                          end: at(30, 11, 0), allDay: false, colorHex: "#5D4037",
+                          travelSeconds: 40 * 60)
                 ]
             ]
         }

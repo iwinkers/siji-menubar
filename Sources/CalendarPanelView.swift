@@ -7,6 +7,8 @@ struct CalendarPanelView: View {
     @ObservedObject var model: AppModel
     @Environment(\.colorScheme) private var scheme
     @State private var events: [CalendarBridge.TodayEvent] = []
+    /// 没点具体哪天时，下面按天列出「今天起 4 天」的日程
+    @State private var upcoming: [UpcomingDay] = []
     /// 本月每一天的小圆点颜色（当天有哪些日历里有日程）
     @State private var monthDots: [Int: [String]] = [:]
     @State private var hasAccess = CalendarBridge.shared.hasAccess
@@ -322,6 +324,54 @@ struct CalendarPanelView: View {
         events = CalendarBridge.shared.events(on: activeDay)
         monthDots = CalendarBridge.shared.monthEventDots(for: baseMonth)
         hasAccess = CalendarBridge.shared.hasAccess || CalendarBridge.demoOverride != nil || CalendarBridge.demoEventsByDay != nil
+        reloadUpcoming()
+    }
+
+    /// 下方日程一次列几天（今天 + 后 3 天）
+    static let scheduleSpanDays = 4
+
+    /// 没点具体某天时，取「今天起 4 天」每天的日程；点了某天就只给那一天（走 events）
+    private func reloadUpcoming() {
+        guard selectedDay == nil else {
+            upcoming = []
+            return
+        }
+        let start = calendar.startOfDay(for: today)
+        let days = (0 ..< Self.scheduleSpanDays).compactMap { offset in
+            calendar.date(byAdding: .day, value: offset, to: start)
+        }
+        upcoming = days.map { day in
+            UpcomingDay(id: Self.dayID.string(from: day),
+                        day: day,
+                        items: CalendarBridge.shared.events(on: day))
+        }
+    }
+
+    /// 4 天里一共有多少条日程
+    private var upcomingCount: Int { upcoming.reduce(0) { $0 + $1.items.count } }
+
+    private static let dayID: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }()
+
+    /// 4 天视图里每天的小标题：今天／明天／后天／周三 12月30日
+    private func dayLabel(_ day: Date) -> String {
+        let diff = calendar.dateComponents([.day], from: calendar.startOfDay(for: today),
+                                           to: calendar.startOfDay(for: day)).day ?? 0
+        switch diff {
+        case 0: return "今天"
+        case 1: return "明天"
+        case 2: return "后天"
+        default:
+            let f = DateFormatter()
+            f.locale = Locale(identifier: "zh_CN")
+            f.dateFormat = "M月d日"
+            let weekday = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"][calendar.component(.weekday, from: day) - 1]
+            return f.string(from: day) + " " + weekday
+        }
     }
 
     /// 跨过 0 点就换一批「今天」
@@ -570,7 +620,7 @@ struct CalendarPanelView: View {
 
     private var scheduleTitle: String {
         if browsingOtherMonth { return "日程" }
-        if calendar.isDate(activeDay, inSameDayAs: today) { return "今日日程" }
+        if selectedDay == nil { return "近 4 天日程" }
         let f = DateFormatter()
         f.locale = Locale(identifier: "zh_CN")
         f.dateFormat = "M月d日"
@@ -583,9 +633,9 @@ struct CalendarPanelView: View {
             HStack(spacing: 6) {
                 Text(scheduleTitle)
                     .font(.system(size: 11.5, weight: .semibold, design: .rounded))
-                    .foregroundStyle(calendar.isDate(activeDay, inSameDayAs: today) ? .secondary : seal.opacity(0.9))
+                    .foregroundStyle(selectedDay == nil ? .secondary : seal.opacity(0.9))
                 Spacer(minLength: 0)
-                Text(browsingOtherMonth ? "—" : (hasAccess ? "\(events.count) 项" : "未授权"))
+                Text(browsingOtherMonth ? "—" : (hasAccess ? "\(selectedDay == nil ? upcomingCount : events.count) 项" : "未授权"))
                     .font(.system(size: 10, weight: .medium, design: .rounded))
                     .foregroundStyle(.tertiary)
             }
@@ -602,9 +652,15 @@ struct CalendarPanelView: View {
                         RoundedRectangle(cornerRadius: 11, style: .continuous)
                             .fill(Color.primary.opacity(scheme == .dark ? 0.045 : 0.025))
                     )
+            } else if selectedDay == nil {
+                // 默认视图：今天起 4 天，一天一小段，空的那天留一句「无日程」保持四天都在
+                VStack(alignment: .leading, spacing: 11) {
+                    ForEach(upcoming) { section in
+                        upcomingDaySection(section)
+                    }
+                }
             } else if events.isEmpty {
-                Text(hasAccess ? (calendar.isDate(activeDay, inSameDayAs: today) ? "今天没有日程" : "这天没有日程")
-                            : "在菜单里点「授权读取日历」后显示日程")
+                Text(hasAccess ? "这天没有日程" : "在菜单里点「授权读取日历」后显示日程")
                     .font(.system(size: 11.5, design: .rounded))
                     .foregroundStyle(.tertiary)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -616,6 +672,35 @@ struct CalendarPanelView: View {
                     )
             } else {
                 ForEach(events) { event in
+                    eventCard(event)
+                }
+            }
+        }
+    }
+
+    /// 4 天视图里的一天：小标题（今天／明天／后天／周一 12月28日）+ 那天的日程卡
+    private func upcomingDaySection(_ section: UpcomingDay) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Text(dayLabel(section.day))
+                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .foregroundStyle(calendar.isDate(section.day, inSameDayAs: today)
+                                     ? seal.opacity(0.9) : Color.primary.opacity(0.55))
+                Spacer(minLength: 0)
+                if !section.items.isEmpty {
+                    Text("\(section.items.count)")
+                        .font(.system(size: 10, weight: .medium, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(.tertiary)
+                }
+            }
+            if section.items.isEmpty {
+                Text(hasAccess ? "没有日程" : "在菜单里点「授权读取日历」后显示日程")
+                    .font(.system(size: 10.5, design: .rounded))
+                    .foregroundStyle(.tertiary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                ForEach(section.items) { event in
                     eventCard(event)
                 }
             }
@@ -730,6 +815,13 @@ struct CalendarPanelView: View {
         while cells.count % 7 != 0 { cells.append(nil) }
         return cells
     }
+}
+
+/// 年轮下方「近 4 天」里的一天
+struct UpcomingDay: Identifiable {
+    var id: String
+    var day: Date
+    var items: [CalendarBridge.TodayEvent]
 }
 
 extension NSColor {
