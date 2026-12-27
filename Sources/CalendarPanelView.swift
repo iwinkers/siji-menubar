@@ -68,15 +68,28 @@ struct CalendarPanelView: View {
             monthCard
                 .background(HeightReader<CardTag>())
             // 下半区按内容高度给：内容少时不留空白，内容多到超过上限才滚动
-            ScrollView(.vertical) {
-                VStack(alignment: .leading, spacing: 12) {
-                    scheduleSection
-                    remindersSection
+            ScrollViewReader { proxy in
+                ScrollView(.vertical) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        scheduleSection
+                            .id("top")
+                        remindersSection
+                    }
+                    .padding(.bottom, 2)
+                    .background(HeightReader<LowerTag>())
                 }
-                .padding(.bottom, 2)
-                .background(HeightReader<LowerTag>())
+                .frame(height: lowerViewport)
+                // 切「某一天 ↔ 近 4 天」内容一长一短，滚动位置会留在半路（今天那段被顶出去），回顶
+                .onChange(of: selectedDay) { _ in
+                    DispatchQueue.main.async { proxy.scrollTo("top", anchor: .top) }
+                }
+                // 刚弹出时系统可能为了露出下方可聚焦的圆圈把这里滚下去，同样回顶
+                .onAppear {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                        proxy.scrollTo("top", anchor: .top)
+                    }
+                }
             }
-            .frame(height: lowerViewport)
         }
         .padding(.horizontal, 16)
         .padding(.top, 10)
