@@ -1,5 +1,5 @@
 {
-  "version": "1.7.21",
-  "dmg": "Siji-1.7.21.dmg",
-  "notes": "临时测试新版探测"
+  "version": "1.7.20",
+  "dmg": "Siji-1.7.20.dmg",
+  "notes": "检查更新多源探测（含 ghproxy.net 回源源），避开 GitHub API 限流"
 }
