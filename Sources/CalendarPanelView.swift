@@ -27,8 +27,6 @@ struct CalendarPanelView: View {
     @AppStorage("ringsLowerTab") private var rawLowerTab: String = LowerTab.schedule.rawValue
     private var lowerTab: LowerTab { LowerTab(rawValue: rawLowerTab) ?? .schedule }
     @State private var lowerTabFrames: [String: CGRect] = [:]
-    /// 刚点了胶囊、正在切格的那 0.7 秒内才让下半区做转场（平时一律关掉动画，防止弹窗高度每帧变化被判成塌掉）
-    @State private var lowerSwitching = false
     /// 翻到第几个月（0 = 本月）；「今天」始终是真实今天，翻月不动它
     @State private var monthOffset = 0
 
@@ -82,21 +80,10 @@ struct CalendarPanelView: View {
             ScrollViewReader { proxy in
                 ScrollView(.vertical) {
                     VStack(alignment: .leading, spacing: 12) {
-                        Group {
-                            if lowerTab == .schedule {
-                                scheduleSection
-                            } else {
-                                remindersSection
-                            }
-                        }
-                        .id(lowerTab)
-                        // 日程 ↔ 提醒事项：就一下干脆的交叉淡入淡出，不位移
-                        .transition(.opacity)
-                        // 外层为防弹窗塌掉把动画全关了，这里只在刚点胶囊切格的瞬间放行
-                        .transaction { transaction in
-                            guard lowerSwitching else { return }
-                            transaction.disablesAnimations = false
-                            transaction.animation = .easeInOut(duration: 0.22)
+                        if lowerTab == .schedule {
+                            scheduleSection
+                        } else {
+                            remindersSection
                         }
                     }
                     .id("top")
@@ -176,6 +163,11 @@ struct CalendarPanelView: View {
         ProcessInfo.processInfo.environment["JIEQI_SLOW_ANIM"] != nil ? 1.6 : 0.34
     }
 
+    /// 和主标签条一样 0.42s：丸子换格时在新位置凝结成形（materialize），不是整块平移
+    private var lowerTabAnimResponse: Double {
+        ProcessInfo.processInfo.environment["JIEQI_SLOW_ANIM"] != nil ? 1.6 : 0.42
+    }
+
     private var lowerTabs: some View {
         let items = HStack(spacing: 2) {
             ForEach(LowerTab.allCases) { t in
@@ -188,10 +180,10 @@ struct CalendarPanelView: View {
             if frames != lowerTabFrames { lowerTabFrames = frames }
         }
         .background(alignment: .topLeading) { lowerSelectionGlass }
-        .animation(.spring(response: lowerAnimResponse, dampingFraction: 0.72), value: lowerTab)
+        .animation(.spring(response: lowerTabAnimResponse, dampingFraction: 0.72), value: lowerTab)
 
-        // 只给轨道上系统玻璃；选中的那格画成实色丸子（和上面那条主标签看起来一致，
-        // 也不在面板里再套 GlassEffectContainer——套了会把整块面板的排版带歪）
+        // 面板外层为防弹窗塌掉把动画全关了（连丸子换格都变成硬切），这里给这一条行单独放行；
+        // 不在面板里套 GlassEffectContainer——套了会把上半张月卡挤出画面
         return items
             .background {
                 Capsule().fill(.ultraThinMaterial)
@@ -204,13 +196,8 @@ struct CalendarPanelView: View {
     private func lowerTabItem(_ t: LowerTab) -> some View {
         let on = lowerTab == t
         return Button {
-            guard rawLowerTab != t.rawValue else { return }
-            lowerSwitching = true
-            withAnimation(.spring(response: lowerAnimResponse, dampingFraction: 0.72)) {
+            withAnimation(.spring(response: lowerTabAnimResponse, dampingFraction: 0.72)) {
                 rawLowerTab = t.rawValue
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
-                lowerSwitching = false
             }
         } label: {
             Text(t.rawValue)
@@ -231,7 +218,7 @@ struct CalendarPanelView: View {
         }
     }
 
-    /// 选中的那格：一块实色丸子，靠 offset 在两格之间滑过去
+    /// 选中的那格：和主标签同一块玻璃丸子，换格时 materialize 凝结
     @ViewBuilder
     private var lowerSelectionGlass: some View {
         if let f = lowerTabFrames[lowerTab.id] {
@@ -240,6 +227,11 @@ struct CalendarPanelView: View {
                 .overlay(Capsule().strokeBorder(Color.white.opacity(0.35), lineWidth: 0.9))
             .frame(width: f.width, height: f.height)
             .offset(x: f.minX, y: f.minY)
+            // 面板外层为了防弹窗塌掉把动画全关了，这颗丸子单独放行，换格时像主标签那样滑过去
+            .transaction { transaction in
+                transaction.disablesAnimations = false
+                transaction.animation = .spring(response: lowerTabAnimResponse, dampingFraction: 0.72)
+            }
         }
     }
 
