@@ -144,6 +144,12 @@ struct CalendarPanelView: View {
 
     private var header: some View {
         HStack(spacing: 7) {
+            // 年份贴左缘，月份（连翻月箭头）贴右缘
+            Text(yearTitle)
+                .font(.system(size: 17, weight: .semibold, design: .rounded))
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+            Spacer(minLength: 0)
             monthStep(back: true)
             Text(monthTitle)
                 .font(.system(size: 17, weight: .semibold, design: .rounded))
@@ -152,12 +158,6 @@ struct CalendarPanelView: View {
                 .onTapGesture { goToCurrentMonth() }
                 .help(isCurrentMonth ? "本月" : "点一下回到本月")
             monthStep(back: false)
-            Spacer(minLength: 0)
-            // 年份和月份同号字，贴右缘
-            Text(yearTitle)
-                .font(.system(size: 17, weight: .semibold, design: .rounded))
-                .foregroundStyle(.secondary)
-                .monospacedDigit()
         }
     }
 
@@ -211,7 +211,7 @@ struct CalendarPanelView: View {
 
     private var weekdayRow: some View {
         HStack(spacing: 0) {
-            ForEach(["日", "一", "二", "三", "四", "五", "六"], id: \.self) { s in
+            ForEach(["一", "二", "三", "四", "五", "六", "日"], id: \.self) { s in
                 Text(s)
                     .font(.system(size: 12, weight: .medium, design: .rounded))
                     .foregroundStyle(.secondary)
@@ -711,13 +711,16 @@ struct CalendarPanelView: View {
     }
 
     /// 本月 1 号前的空格 + 当月天数，末行补空凑满整周（5 行或 6 行）。
+    /// 列序按中国习惯从周一开始：周一在第一列，周日在最后一列。
     /// 面板整体高度已经由 panelHeight 固定，这里不用再补到 42 格——补了 5 行的月份会多出一条空行。
     static func cells(for date: Date, calendar: Calendar) -> [Int?] {
         guard let interval = calendar.dateInterval(of: .month, for: date) else { return [] }
         let first = interval.start
-        let weekday = calendar.component(.weekday, from: first) // 1 = 周日
+        let weekday = calendar.component(.weekday, from: first) // 1 = 周日，2 = 周一
+        // 周一起排：周一 → 第 0 列，周二 → 1 …… 周日 → 6
+        let leading = (weekday + 5) % 7
         let count = calendar.range(of: .day, in: .month, for: date)?.count ?? 30
-        var cells = [Int?](repeating: nil, count: weekday - 1)
+        var cells = [Int?](repeating: nil, count: leading)
         cells += (1 ... count).map { Optional($0) }
         while cells.count % 7 != 0 { cells.append(nil) }
         return cells
