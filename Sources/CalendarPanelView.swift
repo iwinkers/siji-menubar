@@ -27,6 +27,8 @@ struct CalendarPanelView: View {
     @AppStorage("ringsLowerTab") private var rawLowerTab: String = LowerTab.schedule.rawValue
     private var lowerTab: LowerTab { LowerTab(rawValue: rawLowerTab) ?? .schedule }
     @State private var lowerTabFrames: [String: CGRect] = [:]
+    /// 刚点了胶囊、正在切格的那 0.7 秒内才让下半区做转场（平时一律关掉动画，防止弹窗高度每帧变化被判成塌掉）
+    @State private var lowerSwitching = false
     /// 翻到第几个月（0 = 本月）；「今天」始终是真实今天，翻月不动它
     @State private var monthOffset = 0
 
@@ -80,14 +82,27 @@ struct CalendarPanelView: View {
             ScrollViewReader { proxy in
                 ScrollView(.vertical) {
                     VStack(alignment: .leading, spacing: 12) {
-                        if lowerTab == .schedule {
-                            scheduleSection
-                                .id("top")
-                        } else {
-                            remindersSection
-                                .id("top")
+                        Group {
+                            if lowerTab == .schedule {
+                                scheduleSection
+                            } else {
+                                remindersSection
+                            }
+                        }
+                        .id(lowerTab)
+                        // 日程 ↔ 提醒事项：新的一段从下方淡入、旧的一段往上淡出
+                        .transition(.asymmetric(
+                            insertion: .opacity.combined(with: .offset(y: 16)),
+                            removal: .opacity.combined(with: .offset(y: -10))
+                        ))
+                        // 外层为防弹窗塌掉把动画全关了，这里只在刚点胶囊切格的瞬间放行
+                        .transaction { transaction in
+                            guard lowerSwitching else { return }
+                            transaction.disablesAnimations = false
+                            transaction.animation = .spring(response: lowerAnimResponse, dampingFraction: 0.88)
                         }
                     }
+                    .id("top")
                     .padding(.bottom, 2)
                     .background(HeightReader<LowerTag>())
                 }
@@ -192,8 +207,13 @@ struct CalendarPanelView: View {
     private func lowerTabItem(_ t: LowerTab) -> some View {
         let on = lowerTab == t
         return Button {
+            guard rawLowerTab != t.rawValue else { return }
+            lowerSwitching = true
             withAnimation(.spring(response: lowerAnimResponse, dampingFraction: 0.72)) {
                 rawLowerTab = t.rawValue
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
+                lowerSwitching = false
             }
         } label: {
             Text(t.rawValue)
