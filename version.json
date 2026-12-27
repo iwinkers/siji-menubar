@@ -1,6 +1,6 @@
 {
-  "version": "1.7.36",
-  "notes": "日历快照生成移到后台串行队列（独立 EKEventStore），主线程不再被 14 天日历查询与 JSON 写盘阻塞；重叠刷新合并为一趟补跑",
-  "downloadURL": "https://aka.doubaocdn.com/s/plZXZbLp2t",
-  "pageURL": "https://github.com/iwinkers/siji-menubar/releases/tag/v1.7.36"
+  "version": "1.7.37",
+  "notes": "潮汐/日月按天缓存（Tide.day 1.56ms→0.019ms）、日历页共用日期格式器、快照 EKEventStore 延迟创建",
+  "downloadURL": "https://aka.doubaocdn.com/s/bcXMW4Tx1f",
+  "pageURL": "https://github.com/iwinkers/siji-menubar/releases/tag/v1.7.37"
 }
