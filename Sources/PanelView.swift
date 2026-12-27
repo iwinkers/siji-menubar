@@ -15,7 +15,6 @@ private extension Season {
 struct PanelView: View {
     @ObservedObject var model: AppModel
     @State private var hover: Int?
-    @State private var hoverDay: Int?
     @Environment(\.colorScheme) private var scheme
 
     /// 深色下把季节色调亮一点，保证粉嫩底色上的字还看得清
@@ -33,8 +32,7 @@ struct PanelView: View {
             }
             if let snap = model.snapshot, let focus = model.focused {
                 header(snap: snap, focus: focus)
-                // 本周农历挪到节气释义上面：一眼先看到这一周，再读节气
-                weekStrip(snap: snap)
+                // 农历已经挪进年轮日历每一天，这一块整体去掉
                 detail(focus: focus)
                 nextCard(next: snap.next)
                 grid(snap: snap)
@@ -342,67 +340,6 @@ struct PanelView: View {
     }
 
 
-
-    // MARK: - 最近一周的农历（接在节气、时辰之后）
-
-    private func weekStrip(snap: (current: TermMoment, next: TermMoment)) -> some View {
-        let accent = ink(snap.current.info.season.accent)
-        let cal = Calendar.current
-        let start = CalendarSnapshot.monday(of: model.now)
-        let today = cal.startOfDay(for: model.now)
-        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
-
-        return VStack(alignment: .leading, spacing: 7) {
-            HStack {
-                Text("本周农历")
-                    .font(.system(size: 10.5, weight: .bold, design: .rounded))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Text(newYearEveText)
-                    .font(.system(size: 9.5, weight: .medium, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(.tertiary)
-            }
-            HStack(spacing: 5) {
-                ForEach(0..<7, id: \.self) { offset in
-                    let date = cal.date(byAdding: .day, value: offset, to: start) ?? start
-                    let isToday = cal.isDate(date, inSameDayAs: today)
-                    VStack(spacing: 1) {
-                        Text("周" + Fmt.weekdayShort(date))
-                            .font(.system(size: 9.5, weight: isToday ? .bold : .medium, design: .rounded))
-                            .foregroundStyle(isToday ? Color.white.opacity(0.95) : .secondary)
-                        Text("\(cal.component(.day, from: date))")
-                            .font(.system(size: 14, weight: .bold, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(isToday ? Color.white : Color.primary.opacity(0.88))
-                        Text(Fmt.lunarShort(date))
-                            .font(.system(size: 9.5, weight: .medium, design: .rounded))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                            .foregroundStyle(isToday ? Color.white.opacity(0.9) : .secondary)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 46)
-                    .background(
-                        shape.fill(accent.opacity(isToday ? 0.92
-                                                  : (hoverDay == offset ? 0.16 : 0.06)))
-                    )
-                    .contentShape(shape)
-                    .onHover { inside in
-                        if inside { hoverDay = offset }
-                        else if hoverDay == offset { hoverDay = nil }
-                    }
-                    .help(Fmt.dayOnly(date, reference: model.now) + " · " + Fmt.lunar(date))
-                }
-            }
-        }
-    }
-
-    /// 大年三十倒计时：离过年还有多久一眼能看到
-    private var newYearEveText: String {
-        guard let days = Fmt.daysToNewYearEve(from: model.now) else { return "农历年倒计时不可用" }
-        if days <= 0 { return "今天就是大年三十" }
-        return "离大年三十还有 \(days) 天"
-    }
 
     // MARK: - 二十四节气（按四季分组）
 

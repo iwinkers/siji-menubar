@@ -219,7 +219,7 @@ struct CalendarPanelView: View {
             }
             reloadEvents()
         } label: {
-            VStack(spacing: 3) {
+            VStack(spacing: 2) {
                 ZStack {
                     if isToday {
                         Circle()
@@ -244,6 +244,14 @@ struct CalendarPanelView: View {
                     }
                 }
                 .frame(height: 29)
+                // 农历日名：初一显示月名（如「冬月」），其余显示「初九」「廿一」
+                Text(date.map { Fmt.lunarShort($0) } ?? "")
+                    .font(.system(size: 9.5, weight: .medium, design: .rounded))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .foregroundStyle(isToday ? seal.opacity(0.9)
+                                     : (isSelected ? seal.opacity(0.85) : Color.secondary.opacity(0.85)))
+                    .frame(height: 11)
                 HStack(spacing: 3) {
                     ForEach(Array(dots.prefix(4).enumerated()), id: \.offset) { _, hex in
                         Circle()
@@ -254,7 +262,7 @@ struct CalendarPanelView: View {
                 .frame(height: 5)
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 37)
+            .frame(height: 49)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -672,8 +680,8 @@ struct CalendarPanelView: View {
         return start == end ? start : "\(start)–\(end)"
     }
 
-    /// 本月 1 号前的空格 + 当月天数，一律凑满 6 行（42 格）。
-    /// 固定 6 行是为了让月卡高度恒定：5 行和 6 行的月份切换时面板不该跳高跳矮。
+    /// 本月 1 号前的空格 + 当月天数，末行补空凑满整周（5 行或 6 行）。
+    /// 面板整体高度已经由 panelHeight 固定，这里不用再补到 42 格——补了 5 行的月份会多出一条空行。
     static func cells(for date: Date, calendar: Calendar) -> [Int?] {
         guard let interval = calendar.dateInterval(of: .month, for: date) else { return [] }
         let first = interval.start
@@ -681,7 +689,7 @@ struct CalendarPanelView: View {
         let count = calendar.range(of: .day, in: .month, for: date)?.count ?? 30
         var cells = [Int?](repeating: nil, count: weekday - 1)
         cells += (1 ... count).map { Optional($0) }
-        while cells.count < 42 { cells.append(nil) }
+        while cells.count % 7 != 0 { cells.append(nil) }
         return cells
     }
 }
