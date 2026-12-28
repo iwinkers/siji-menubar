@@ -1,7 +1,7 @@
 {
-  "version": "1.7.45",
-  "notes": "菜单栏太阳弧：光点按 5 分钟精确落位（不再凑整点），并给地平线以下留出内边距，修掉半夜光点与晨昏曲线被裁在图标底边外。",
-  "url": "https://github.com/iwinkers/siji-menubar/releases/download/v1.7.45/Siji-1.7.45.dmg",
-  "mirror": "https://aka.doubaocdn.com/s/PmxGh4R0w7",
+  "version": "1.7.46",
+  "notes": "菜单栏太阳弧：光点按当前时刻（5 分钟一格）精确落位，不再凑整点；地平线以下按光点半径留边，修掉半夜与日出日落前后光点、曲线被裁在图标底边外。",
+  "url": "https://github.com/iwinkers/siji-menubar/releases/download/v1.7.46/Siji-1.7.46.dmg",
+  "mirror": "https://aka.doubaocdn.com/s/7goLtDb1bH",
   "date": "2026-12-29"
 }
