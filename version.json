@@ -1,7 +1,7 @@
 {
-  "version": "1.7.47",
-  "notes": "菜单栏月相图标换成 NASA SVS「Moon Phase and Libration 2026」真实月面渲染：一个朔望月等分 24 帧真地形画面，明暗界线、环形山和月海都是真的；按当前菜单栏颜色染色贴出，深浅外观都清楚，取不到资源时自动退回原来的矢量月亮。",
-  "url": "https://github.com/iwinkers/siji-menubar/releases/download/v1.7.47/Siji-1.7.47.dmg",
-  "mirror": "https://aka.doubaocdn.com/s/VT7RWYH0i5",
+  "version": "1.7.48",
+  "notes": "菜单栏月相图标换成 NASA SVS「Moon Phase and Libration 2026」真实月面渲染：一个朔望月等分 24 帧真地形画面，明暗界线、环形山、月海都是真的；按当前菜单栏颜色染色贴出，深浅外观都清晰（亮面实心＋细微月海纹理，不会在浅色菜单栏上反色），取不到资源时自动退回原矢量月亮。",
+  "url": "https://github.com/iwinkers/siji-menubar/releases/download/v1.7.48/Siji-1.7.48.dmg",
+  "mirror": "https://aka.doubaocdn.com/s/VLQK2YDb72",
   "date": "2026-12-29"
 }
