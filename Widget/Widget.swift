@@ -92,5 +92,7 @@ struct JieqiWidget: Widget {
 struct JieqiWidgetBundle: WidgetBundle {
     var body: some Widget {
         JieqiWidget()
+        YearDotsWidget()
+        MinuteDotsWidget()
     }
 }
