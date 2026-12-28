@@ -1,6 +1,6 @@
 {
-  "version": "1.7.37",
-  "notes": "潮汐/日月按天缓存（Tide.day 1.56ms→0.019ms）、日历页共用日期格式器、快照 EKEventStore 延迟创建",
-  "downloadURL": "https://aka.doubaocdn.com/s/bcXMW4Tx1f",
-  "pageURL": "https://github.com/iwinkers/siji-menubar/releases/tag/v1.7.37"
+  "version": "1.7.38",
+  "notes": "新增小尺寸小组件「一年」：一天一个点，过去黑、未来灰、今天橙，跨年自动重来",
+  "downloadURL": "https://aka.doubaocdn.com/s/4H3NTrRKW6",
+  "pageURL": "https://github.com/iwinkers/siji-menubar/releases/tag/v1.7.38"
 }
