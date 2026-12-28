@@ -53,6 +53,14 @@ struct RootPanelView: View {
 
     // MARK: - Liquid Glass 分段条（一块系统玻璃在两格之间流动）
 
+    /// 五格在 384 宽的面板里等分：14×2 外边距 + 3×2 内边距后剩 350，
+    /// 减去 4 处 2pt 间隔再按格数均分。原来用 maxWidth:.infinity，
+    /// macOS 26 的 GlassEffectContainer 会把整条提案到 450 宽，最右一格（汇率）被裁到面板外。
+    private static let tabWidth: CGFloat = {
+        let n = CGFloat(Tab.allCases.count)
+        return (350 - (n - 1) * 2) / n
+    }()
+
     private var tabBar: some View {
         let items = HStack(spacing: 2) {
             ForEach(Tab.allCases) { t in
@@ -91,7 +99,7 @@ struct RootPanelView: View {
             Text(t.rawValue)
                 .font(.system(size: 13.5, weight: on ? .semibold : .medium, design: .rounded))
                 .foregroundStyle(on ? Color.white : Color.primary.opacity(0.7))
-                .frame(maxWidth: .infinity)
+                .frame(width: RootPanelView.tabWidth)
                 .frame(height: 30)
                 .contentShape(Capsule())
         }
