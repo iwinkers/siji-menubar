@@ -21,6 +21,8 @@ targets:
         type: file
       - path: Support/icon-dark.png
         type: file
+      - path: Support/moon-phases.png
+        type: file
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.iwinkers.siji
