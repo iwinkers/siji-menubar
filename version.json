@@ -1,7 +1,7 @@
 {
-  "version": "1.7.50",
-  "notes": "恢复面板「汇率」页（1.7.47 起的构建树丢了 Rates 与那一格标签）；分段条五格精确等分，最右一格不再被裁出面板；app 与小组件扩展的 CFBundleVersion 跟着版本走。月相仍为 1.7.49 的 NASA 真实渲染帧。",
-  "url": "https://github.com/iwinkers/siji-menubar/releases/download/v1.7.50/Siji-1.7.50.dmg",
-  "mirror": "https://aka.doubaocdn.com/s/P25fl78WMZ",
+  "version": "1.7.51",
+  "notes": "恢复「一年」「一天」两个桌面小组件（1.7.47 起的构建树缺 Widget/YearDots、MinuteDots 与 Shared 的两个点阵视图，WidgetBundle 只挂了 JieqiWidget）；app 与小组件扩展 CFBundleVersion 1751，chronod 按新版本重扫。汇率页与五格等分沿用 1.7.50。",
+  "url": "https://github.com/iwinkers/siji-menubar/releases/download/v1.7.51/Siji-1.7.51.dmg",
+  "mirror": "https://aka.doubaocdn.com/s/bdVw2PMOdx",
   "date": "2026-12-29"
 }
