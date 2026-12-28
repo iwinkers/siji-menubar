@@ -19,7 +19,7 @@ enum MoonGlyph {
 
     /// sprite 规格：24 格，每格 256×256
     private static let tileCount = 24
-    private static let tileSide = 256
+    private static let tileSide = 384
 
     /// 矢量兜底：明暗任一侧至少留下的宽度（占直径比例）
     private static let minSliver: CGFloat = 0.18
