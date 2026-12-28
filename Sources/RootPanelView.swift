@@ -10,6 +10,7 @@ struct RootPanelView: View {
         case solar = "节气"
         case tide = "潮汐"
         case words = "单词"
+        case rates = "汇率"
         var id: String { rawValue }
     }
 
@@ -46,6 +47,8 @@ struct RootPanelView: View {
                 TidePanelView(model: model)
             case .words:
                 WordsPanelView(words: words)
+            case .rates:
+                RatesPanelView()
             }
         }
         .frame(width: 384)
@@ -54,8 +57,8 @@ struct RootPanelView: View {
     // MARK: - Liquid Glass 分段条（一块系统玻璃在两格之间流动）
 
     /// 五格在 384 宽的面板里等分：14×2 外边距 + 3×2 内边距后剩 350，
-    /// 减去 4 处 2pt 间隔再按格数均分。原来用 maxWidth:.infinity，
-    /// macOS 26 的 GlassEffectContainer 会把整条提案到 450 宽，最右一格（汇率）被裁到面板外。
+    /// 减去每处 2pt 间隔再按格数均分。原来用 maxWidth:.infinity 时，
+    /// macOS 26 的 GlassEffectContainer 会把整条提案到更宽，最右一格会被裁到面板外。
     private static let tabWidth: CGFloat = {
         let n = CGFloat(Tab.allCases.count)
         return (350 - (n - 1) * 2) / n
