@@ -29,6 +29,9 @@ struct CalendarPanelView: View {
     @State private var lowerTabFrames: [String: CGRect] = [:]
     /// 翻到第几个月（0 = 本月）；「今天」始终是真实今天，翻月不动它
     @State private var monthOffset = 0
+    /// 面板是否还在显示：延迟回顶的块可能在面板关掉之后才跑，
+    /// 那时 ScrollView 已经拆掉，再调 proxy.scrollTo 会直接 precondition 崩溃
+    @State private var isLive = false
 
     /// 参考图的朱红／砖红，不做成系统蓝，和节气页区分开
     private let seal = Color(red: 0.85, green: 0.30, blue: 0.24)
@@ -93,16 +96,14 @@ struct CalendarPanelView: View {
                 .frame(height: lowerViewport)
                 // 切「某一天 ↔ 近 4 天」内容一长一短，滚动位置会留在半路（今天那段被顶出去），回顶
                 .onChange(of: selectedDay) { _ in
-                    DispatchQueue.main.async { proxy.scrollTo("top", anchor: .top) }
+                    scrollToTop(proxy)
                 }
                 .onChange(of: lowerTab) { _ in
-                    DispatchQueue.main.async { proxy.scrollTo("top", anchor: .top) }
+                    scrollToTop(proxy)
                 }
                 // 刚弹出时系统可能为了露出下方可聚焦的圆圈把这里滚下去，同样回顶
                 .onAppear {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-                        proxy.scrollTo("top", anchor: .top)
-                    }
+                    scrollToTop(proxy, delay: 0.05)
                 }
             }
         }
@@ -120,6 +121,7 @@ struct CalendarPanelView: View {
         .onPreferenceChange(HeightPreference<CardTag>.self) { cardHeight = $0 }
         .onPreferenceChange(HeightPreference<LowerTag>.self) { lowerHeight = $0 }
         .onAppear {
+            isLive = true
             model.startTicking()
             // 自检用：--render-root 配 --month-offset 时直接翻到那个月再渲染
             if let offset = UserDefaults.standard.object(forKey: "debugMonthOffset") as? Int, offset != 0 {
@@ -142,9 +144,28 @@ struct CalendarPanelView: View {
             reloadReminders()
         }
         .onDisappear {
+            isLive = false
             model.stopTicking()
             undoTimer?.invalidate()
             undoTimer = nil
+        }
+    }
+
+    /// 回顶：一律先确认面板还活着再滚。
+    /// 1.7.49 起「移动计算」上偶发 Trace/BPT trap 崩溃，栈顶就是
+    /// ScrollViewProxy.scrollTo 的 precondition——弹窗已经关掉、ScrollView 拆了，
+    /// 而 onAppear 里那 0.05 秒后、onChange 里 DispatchQueue.main.async 的块才执行到。
+    private func scrollToTop(_ proxy: ScrollViewProxy, delay: Double = 0) {
+        let run = {
+            guard isLive else { return }
+            var t = Transaction()
+            t.animation = nil
+            withTransaction(t) { proxy.scrollTo("top", anchor: .top) }
+        }
+        if delay > 0 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: run)
+        } else {
+            DispatchQueue.main.async(execute: run)
         }
     }
 
