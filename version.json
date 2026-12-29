@@ -1,7 +1,7 @@
 {
-  "version": "1.7.53",
-  "notes": "修「每次升级都要重新授权日历、提醒事项」：签发包去掉 get-task-allow 改发布签名，证书与 requirement 固定；构建脚本找不到证书即失败，拒绝未签名包；装机改原地覆盖，不再删除整个 app。",
-  "url": "https://github.com/iwinkers/siji-menubar/releases/download/v1.7.53/Siji-1.7.53.dmg",
-  "mirror": "https://aka.doubaocdn.com/s/vNpMgOFXkT",
+  "version": "1.7.54",
+  "notes": "修复一周日历面板偶发闪退（面板关闭后仍在回顶导致 ScrollViewProxy 崩溃）",
+  "url": "https://github.com/iwinkers/siji-menubar/releases/download/v1.7.54/Siji-1.7.54.dmg",
+  "mirror": "https://aka.doubaocdn.com/s/H2ri2a4BM3",
   "date": "2026-12-29"
 }
