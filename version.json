@@ -1,7 +1,7 @@
 {
-  "version": "1.7.51",
-  "notes": "恢复「一年」「一天」两个桌面小组件（1.7.47 起的构建树缺 Widget/YearDots、MinuteDots 与 Shared 的两个点阵视图，WidgetBundle 只挂了 JieqiWidget）；app 与小组件扩展 CFBundleVersion 1751，chronod 按新版本重扫。汇率页与五格等分沿用 1.7.50。",
-  "url": "https://github.com/iwinkers/siji-menubar/releases/download/v1.7.51/Siji-1.7.51.dmg",
-  "mirror": "https://aka.doubaocdn.com/s/bdVw2PMOdx",
+  "version": "1.7.52",
+  "notes": "新增「节日」页（节气左边）：下一个节日大卡 + 今天起 12 个月内的节日倒计时列表（元旦、腊八、除夕、春节、元宵、清明、劳动节、端午、七夕、中秋、重阳、国庆）；农历按中国历法换算，除夕随腊月大小、清明按节气时刻；分段条六格等分。",
+  "url": "https://github.com/iwinkers/siji-menubar/releases/download/v1.7.52/Siji-1.7.52.dmg",
+  "mirror": "https://aka.doubaocdn.com/s/oumkgVMl6l",
   "date": "2026-12-29"
 }
