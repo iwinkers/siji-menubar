@@ -1,7 +1,7 @@
 {
-  "version": "1.7.52",
-  "notes": "新增「节日」页（节气左边）：下一个节日大卡 + 今天起 12 个月内的节日倒计时列表（元旦、腊八、除夕、春节、元宵、清明、劳动节、端午、七夕、中秋、重阳、国庆）；农历按中国历法换算，除夕随腊月大小、清明按节气时刻；分段条六格等分。",
-  "url": "https://github.com/iwinkers/siji-menubar/releases/download/v1.7.52/Siji-1.7.52.dmg",
-  "mirror": "https://aka.doubaocdn.com/s/oumkgVMl6l",
+  "version": "1.7.53",
+  "notes": "修「每次升级都要重新授权日历、提醒事项」：签发包去掉 get-task-allow 改发布签名，证书与 requirement 固定；构建脚本找不到证书即失败，拒绝未签名包；装机改原地覆盖，不再删除整个 app。",
+  "url": "https://github.com/iwinkers/siji-menubar/releases/download/v1.7.53/Siji-1.7.53.dmg",
+  "mirror": "https://aka.doubaocdn.com/s/vNpMgOFXkT",
   "date": "2026-12-29"
 }
