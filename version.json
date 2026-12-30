@@ -1,7 +1,7 @@
 {
-  "version": "1.7.55",
-  "notes": "日出日落 / 月升月落通知标题加 emoji：🌅 日出 · 🌇 日落 · 🌙 月出 · 🌘 月落",
-  "url": "https://github.com/iwinkers/siji-menubar/releases/download/v1.7.55/Siji-1.7.55.dmg",
-  "mirror": "https://aka.doubaocdn.com/s/NqPVWGBIfe",
+  "version": "1.7.56",
+  "notes": "菜单栏月相倾斜改成「抬头看到的样子」：亮边方位按视差角换算成天顶朝上，倾斜方向与苹果天气一致",
+  "url": "https://github.com/iwinkers/siji-menubar/releases/download/v1.7.56/Siji-1.7.56.dmg",
+  "mirror": "https://aka.doubaocdn.com/s/1C3SjJq5Ln",
   "date": "2026-12-30"
 }
