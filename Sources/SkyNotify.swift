@@ -127,12 +127,12 @@ final class SkyNotify {
             guard let day = calendar.date(byAdding: .day, value: offset, to: now) else { continue }
             let sky = Sky.today(day, calendar: calendar, latitude: spot.lat, longitude: spot.lon)
             if sunEnabled {
-                if let t = sky.sunrise, t.timeIntervalSince(now) > Self.minLead { plans.append((t, "🌅 日出")) }
-                if let t = sky.sunset, t.timeIntervalSince(now) > Self.minLead { plans.append((t, "🌇 日落")) }
+                if let t = sky.sunrise, t.timeIntervalSince(now) > Self.minLead { plans.append((t, "☀️⬆️ 日出")) }
+                if let t = sky.sunset, t.timeIntervalSince(now) > Self.minLead { plans.append((t, "☀️⬇️ 日落")) }
             }
             if moonEnabled {
-                if let t = sky.moonrise, t.timeIntervalSince(now) > Self.minLead { plans.append((t, "🌙 月出")) }
-                if let t = sky.moonset, t.timeIntervalSince(now) > Self.minLead { plans.append((t, "🌘 月落")) }
+                if let t = sky.moonrise, t.timeIntervalSince(now) > Self.minLead { plans.append((t, "🌙⬆️ 月出")) }
+                if let t = sky.moonset, t.timeIntervalSince(now) > Self.minLead { plans.append((t, "🌙⬇️ 月落")) }
             }
         }
         // 相邻两天可能会算出同一个事件（月出在跨天时落两次），按「事件 + 分钟」去重
