@@ -13,6 +13,8 @@ struct SkyToday {
     var phaseAngle: Double = 0
     var phaseName: String = ""
     var waxing: Bool = true
+    /// 亮边方位角（位置角，从北天极向「东」量，度）：月相图标按它倾斜，才和真实天空一致
+    var brightLimb: Double = 90
 
     static let empty = SkyToday()
 
@@ -43,6 +45,7 @@ enum Sky {
         sky.phaseAngle = phase.angle
         sky.phaseName = phase.name
         sky.waxing = phase.angle < 180
+        sky.brightLimb = brightLimbAngle(at: now)
         return sky
     }
 
@@ -232,6 +235,39 @@ enum Sky {
                                cos(lambdaR)))
         if ra < 0 { ra += 360 }
         return (ra, dec)
+    }
+
+    /// 亮边方位角：亮面中心的方向，0…360，按「天顶朝上」算——就是抬头看到的样子。
+    ///
+    /// 分两步：
+    /// 1. 先算相对北天极的 position angle of the bright limb（标准天文量，指向太阳那侧）；
+    /// 2. 再减掉视差角 q，把「北在上」换成「天顶在上」。
+    /// 少了第 2 步，画出来的月亮会歪十几到几十度——苹果天气的月相是按抬头看到的方向摆的，
+    /// 这就是之前两边对不上的根源。
+    static func brightLimbAngle(at date: Date,
+                                latitude: Double = SkyToday.latitude,
+                                longitude: Double = SkyToday.longitude) -> Double {
+        let moon = moonEquatorial(at: date)
+        let sun = sunEquatorial(at: date)
+        let dra = radians(sun.ra - moon.ra)
+        let ds = radians(sun.dec)
+        let dm = radians(moon.dec)
+        let chi = degrees(atan2(cos(ds) * sin(dra),
+                                sin(ds) * cos(dm) - cos(ds) * sin(dm) * cos(dra)))
+
+        // 视差角 q：北天极方向和天顶方向在这个天体处的夹角
+        let lst = localSiderealTime(at: date, longitude: longitude)
+        var hourAngle = (lst - moon.ra).truncatingRemainder(dividingBy: 360)
+        if hourAngle > 180 { hourAngle -= 360 }
+        if hourAngle < -180 { hourAngle += 360 }
+        let phi = radians(latitude)
+        let h = radians(hourAngle)
+        let q = degrees(atan2(sin(h),
+                              tan(phi) * cos(dm) - sin(dm) * cos(h)))
+
+        var value = fmod(chi - q, 360)
+        if value < 0 { value += 360 }
+        return value
     }
 
     /// 月相：照亮比例、相位角（0 新月 … 180 满月 … 360 又回到新月）

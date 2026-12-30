@@ -433,7 +433,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         if let phase = parts.phase {
             if out.length > 0 { out.append(NSAttributedString(string: " · ", attributes: attrs)) }
             let side = max(12.5, font.pointSize + 1.5)
-            let glyph = MoonGlyph.image(angle: parts.phaseAngle, size: side, lit: NSColor.labelColor, phaseName: phase)
+            let glyph = MoonGlyph.image(angle: parts.phaseAngle, size: side, lit: NSColor.labelColor,
+                                       phaseName: phase, tilt: model.sky.brightLimb)
             let attachment = NSTextAttachment()
             attachment.image = glyph
             attachment.bounds = CGRect(x: 0, y: font.descender + 0.5, width: side, height: side)
@@ -1288,6 +1289,44 @@ MainActor.assumeIsolated {
         print("weather: 跳转到 \(module.rawValue)，辅助功能已授权=\(AXIsProcessTrusted())")
         WeatherLink.open(module)
         DispatchQueue.main.asyncAfter(deadline: .now() + 6) { exit(0) }
+    }
+
+    if let index = CommandLine.arguments.firstIndex(of: "--render-now"), index + 1 < CommandLine.arguments.count {
+        let out = CommandLine.arguments[index + 1]
+        var at = Date()
+        if let i = CommandLine.arguments.firstIndex(of: "--at"), i + 1 < CommandLine.arguments.count,
+           let v = Double(CommandLine.arguments[i + 1]) {
+            at = Date(timeIntervalSince1970: v)
+        }
+        let sky = Sky.today(at)
+        print(String(format: "now %@ phase=%.1f illum=%.1f%% tilt=%.1f",
+                     sky.phaseName, sky.phaseAngle, sky.illumination * 100, sky.brightLimb))
+        let view = HStack(spacing: 20) {
+            VStack(spacing: 8) {
+                Image(nsImage: MoonGlyph.image(angle: sky.phaseAngle, size: 220,
+                                               lit: NSColor.black, phaseName: sky.phaseName,
+                                               tilt: sky.brightLimb))
+                Text(String(format: "真实倾角 %.0f°", sky.brightLimb)).font(.system(size: 12))
+            }
+            VStack(spacing: 8) {
+                Image(nsImage: MoonGlyph.image(angle: sky.phaseAngle, size: 220,
+                                               lit: NSColor.black, phaseName: sky.phaseName,
+                                               tilt: 90))
+                Text("竖直（旧画法）").font(.system(size: 12))
+            }
+        }
+        .padding(18)
+        .background(Color.white)
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 2
+        if let img = renderer.nsImage,
+           let tiff = img.tiffRepresentation,
+           let rep = NSBitmapImageRep(data: tiff),
+           let png = rep.representation(using: .png, properties: [:]) {
+            try? png.write(to: URL(fileURLWithPath: out))
+            print("moon now -> \(out)")
+        }
+        exit(0)
     }
 
     if let index = CommandLine.arguments.firstIndex(of: "--render-glyph"), index + 1 < CommandLine.arguments.count {
