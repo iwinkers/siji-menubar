@@ -115,10 +115,20 @@ enum EarthGlyph {
         ctx.interpolationQuality = .high
         ctx.draw(image, in: CGRect(x: 0, y: 0, width: size, height: size))
 
-        // 一圈很淡的天光边：夜里那半几乎和菜单栏同色，靠它把球形的轮廓留住
-        ctx.setStrokeColor(NSColor(srgbRed: 0.55, green: 0.75, blue: 1.0, alpha: 0.28).cgColor)
-        ctx.setLineWidth(0.6)
-        ctx.strokeEllipse(in: CGRect(x: 0.4, y: 0.4, width: size - 0.8, height: size - 0.8))
+        // 大气光晕：不再是一条硬描边，而是骑在球体边缘、内外两侧都渐隐的一条带
+        let rim = size / 2 - 0.2
+        let glow = max(0.65, size * 0.05)
+        if let grd = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                                colors: [NSColor(srgbRed: 0.55, green: 0.75, blue: 1.0, alpha: 0).cgColor,
+                                         NSColor(srgbRed: 0.62, green: 0.82, blue: 1.0, alpha: 0.26).cgColor,
+                                         NSColor(srgbRed: 0.55, green: 0.75, blue: 1.0, alpha: 0).cgColor] as CFArray,
+                                locations: [0, 0.5, 1]) {
+            let mid = CGPoint(x: size / 2, y: size / 2)
+            ctx.drawRadialGradient(grd,
+                                   startCenter: mid, startRadius: rim - glow,
+                                   endCenter: mid, endRadius: rim + glow,
+                                   options: [])
+        }
     }
 
     // MARK: - 小工具
