@@ -1,4 +1,5 @@
 import AppKit
+import CoreImage
 
 /// 菜单栏里那颗实时月相小图标。
 /// 用的是 NASA SVS「Moon Phase and Libration」plain 版渲染帧里的满月（真地形），
@@ -47,25 +48,36 @@ enum MoonGlyph {
         let r = size / 2 - 0.5
         let c = CGPoint(x: size / 2, y: size / 2)
         let disc = CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)
-
-        // 暗面：一层很淡的整圆，没被照亮那侧也有形状
-        ctx.setFillColor(lit.withAlphaComponent(0.20).cgColor)
-        ctx.fillEllipse(in: disc)
-
-        let litPath = litShape(angle: angle, phaseName: phaseName, tilt: tilt, r: r, c: c)
         let px = max(64, Int((size * 2).rounded(.up)))
+        let litPath = litShape(angle: angle, phaseName: phaseName, tilt: tilt, r: r, c: c)
 
         if let texture = tintedTile(index: fullTile, px: px, lit: lit) {
             ctx.saveGState()
             ctx.addEllipse(in: disc)
             ctx.clip()
-            ctx.addPath(litPath)
-            ctx.clip()
-            ctx.interpolationQuality = .high
+
+            // 暗面不是一块平色板：铺同一张月面纹理的极淡版本，地形隐约还在
+            ctx.setAlpha(0.10)
             ctx.draw(texture, in: disc)
+            ctx.setAlpha(1)
+
+            // 亮面：纹理按「柔和的明暗界线」做遮罩，边缘像照片那样晕开，不是刀切
+            if let mask = softMask(path: litPath, size: size, px: px),
+               let litImage = masked(texture, mask: mask, px: px,
+                                     key: String(format: "%@-%@", lit.description, phaseName),
+                                     angle: angle, tilt: tilt, size: size) {
+                ctx.interpolationQuality = .high
+                ctx.draw(litImage, in: disc)
+            } else {
+                ctx.addPath(litPath)
+                ctx.setFillColor(lit.cgColor)
+                ctx.fillPath()
+            }
             ctx.restoreGState()
         } else {
             // 取不到 sprite 时退回纯色亮面，功能不会因为少一张资源就崩
+            ctx.setFillColor(lit.withAlphaComponent(0.20).cgColor)
+            ctx.fillEllipse(in: disc)
             ctx.addPath(litPath)
             ctx.setFillColor(lit.cgColor)
             ctx.fillPath()
@@ -75,6 +87,53 @@ enum MoonGlyph {
         ctx.setStrokeColor(lit.withAlphaComponent(0.40).cgColor)
         ctx.setLineWidth(0.7)
         ctx.strokeEllipse(in: disc)
+    }
+
+    /// 明暗界线的柔化遮罩：亮面填白，再高斯模糊一点点。
+    /// 真实照片里月面明暗过渡不是一条硬线，硬切的边看着像矢量图形「有点假」。
+    private static func softMask(path: CGPath, size: CGFloat, px: Int) -> CGImage? {
+        guard let maskCtx = CGContext(data: nil, width: px, height: px, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return nil }
+        maskCtx.setFillColor(red: 0, green: 0, blue: 0, alpha: 1)
+        maskCtx.fill(CGRect(x: 0, y: 0, width: px, height: px))
+        let scale = CGFloat(px) / max(size, 1)
+        maskCtx.scaleBy(x: scale, y: scale)
+        maskCtx.addPath(path)
+        maskCtx.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
+        maskCtx.fillPath()
+
+        guard let raw = maskCtx.makeImage() else { return nil }
+        let radius = max(0.8, size * 0.014) * scale   // 按图标尺寸缩放，16pt 上也不会糊成一团
+        // 灰度（黑底白亮面）→ 模糊 → 转成 alpha 遮罩，destinationIn 才认这个遮罩
+        let blurred = CIImage(cgImage: raw)
+            .applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: radius])
+            .applyingFilter("CIMaskToAlpha", parameters: [:])
+        let rect = CGRect(x: 0, y: 0, width: px, height: px)
+        return ciContext.createCGImage(blurred, from: rect) ?? raw
+    }
+
+    private static let ciContext = CIContext(options: [.useSoftwareRenderer: false])
+    private static var maskedCache: [String: CGImage] = [:]
+
+    /// 纹理 × 遮罩：亮面取纹理，界线处按遮罩的灰度羽化
+    private static func masked(_ texture: CGImage, mask: CGImage, px: Int, key: String,
+                               angle: Double, tilt: Double, size: CGFloat) -> CGImage? {
+        let full = String(format: "%@-%.1f-%.1f-%.1f", key, angle, tilt, size)
+        if let hit = maskedCache[full] { return hit }
+        guard let layer = CGContext(data: nil, width: px, height: px, bitsPerComponent: 8, bytesPerRow: 0,
+                                    space: CGColorSpaceCreateDeviceRGB(),
+                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return nil }
+        let rect = CGRect(x: 0, y: 0, width: px, height: px)
+        layer.draw(texture, in: rect)
+        layer.setBlendMode(.destinationIn)
+        layer.draw(mask, in: rect)
+        guard let out = layer.makeImage() else { return nil }
+        if maskedCache.count > 64 { maskedCache.removeAll(keepingCapacity: true) }
+        maskedCache[full] = out
+        return out
     }
 
     /// 亮面轮廓：先在「明暗界线竖直」的坐标系里按相位角算好，再整体转到亮边方位角上
