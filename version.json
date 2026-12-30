@@ -1,7 +1,7 @@
 {
-  "version": "1.7.54",
-  "notes": "修复一周日历面板偶发闪退（面板关闭后仍在回顶导致 ScrollViewProxy 崩溃）",
-  "url": "https://github.com/iwinkers/siji-menubar/releases/download/v1.7.54/Siji-1.7.54.dmg",
-  "mirror": "https://aka.doubaocdn.com/s/H2ri2a4BM3",
-  "date": "2026-12-29"
+  "version": "1.7.55",
+  "notes": "日出日落 / 月升月落通知标题加 emoji：🌅 日出 · 🌇 日落 · 🌙 月出 · 🌘 月落",
+  "url": "https://github.com/iwinkers/siji-menubar/releases/download/v1.7.55/Siji-1.7.55.dmg",
+  "mirror": "https://aka.doubaocdn.com/s/NqPVWGBIfe",
+  "date": "2026-12-30"
 }
