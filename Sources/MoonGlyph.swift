@@ -83,10 +83,7 @@ enum MoonGlyph {
             ctx.fillPath()
         }
 
-        // 一圈轮廓，新月时不至于完全看不见
-        ctx.setStrokeColor(lit.withAlphaComponent(0.40).cgColor)
-        ctx.setLineWidth(0.7)
-        ctx.strokeEllipse(in: disc)
+        // 不再描外圈：暗面已经铺了极淡纹理，轮廓那一圈黑边看着像贴纸上描的线，多余
     }
 
     /// 明暗界线的柔化遮罩：亮面填白，再高斯模糊一点点。
