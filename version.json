@@ -1,7 +1,7 @@
 {
- "version": "1.7.59",
- "notes": "菜单栏月相去掉外圈描边：不再有一圈黑色轮廓线，暗面靠极淡月面纹理自然收边，新月和细月时也看不到描边",
- "url": "https://github.com/iwinkers/siji-menubar/releases/download/v1.7.59/Siji-1.7.59.dmg",
- "mirror": "https://aka.doubaocdn.com/s/iosT204JEZ",
- "date": "2026-12-30"
+ "version": "1.7.60",
+ "notes": "地球图标的大气边不再是一条硬描边，改成骑在球体边缘、内外两侧渐隐的光晕；月相保持无外圈",
+ "url": "https://github.com/iwinkers/siji-menubar/releases/download/v1.7.60/Siji-1.7.60.dmg",
+ "mirror": "https://aka.doubaocdn.com/s/0NIU6sproz",
+ "date": "2026-12-31"
 }
