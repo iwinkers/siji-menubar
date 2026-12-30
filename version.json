@@ -1,7 +1,7 @@
 {
-  "version": "1.7.58",
-  "notes": "月相不再像矢量图：明暗界线羽化过渡，暗面铺极淡月面纹理，交界处不再是一条硬直线",
-  "url": "https://github.com/iwinkers/siji-menubar/releases/download/v1.7.58/Siji-1.7.58.dmg",
-  "mirror": "https://aka.doubaocdn.com/s/xjoQdVhbew",
-  "date": "2026-12-30"
+ "version": "1.7.59",
+ "notes": "菜单栏月相去掉外圈描边：不再有一圈黑色轮廓线，暗面靠极淡月面纹理自然收边，新月和细月时也看不到描边",
+ "url": "https://github.com/iwinkers/siji-menubar/releases/download/v1.7.59/Siji-1.7.59.dmg",
+ "mirror": "https://aka.doubaocdn.com/s/iosT204JEZ",
+ "date": "2026-12-30"
 }
