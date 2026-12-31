@@ -1,7 +1,7 @@
 {
- "version": "1.7.65",
- "notes": "通知重排改为整队清空再重排并串行执行，同时清掉通知中心里旧版本留下的已投递条目，只留新格式的日出日落月出月落",
- "url": "https://github.com/iwinkers/siji-menubar/releases/download/v1.7.65/Siji-1.7.65.dmg",
- "mirror": "https://aka.doubaocdn.com/s/qJQv4jcUM4",
- "date": "2026-12-31"
+  "version": "1.7.66",
+  "notes": "通知缩略图：日出 / 日落改用自绘太阳圆盘（光球 + 米粒组织 + 临边昏暗 + 细日冕），与菜单栏地球、月相同一规格；月出 / 月落继续用真实月相。",
+  "url": "https://aka.doubaocdn.com/s/oVV4nMWuaU",
+  "mirror": "https://aka.doubaocdn.com/s/qJQv4jcUM4",
+  "date": "2027-01-01"
 }

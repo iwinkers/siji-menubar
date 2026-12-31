@@ -1,6 +1,6 @@
 import AppKit
 
-/// 通知横幅右侧的那张小图：直接用菜单栏里真实绘制的地球 / 月相，
+/// 通知横幅右侧的那张小图：直接用菜单栏里真实绘制的太阳 / 月相，
 /// 放进一枚深色圆角小片里（浅色横幅上也看得清），右下角标一个升 / 落箭头。
 ///
 /// 说明：macOS 横幅最左边那个位置画的是 App 图标，系统不允许按条换，
@@ -87,7 +87,8 @@ enum SkyBadge {
         let art = full.insetBy(dx: inset, dy: inset)
         switch kind {
         case .sunrise, .sunset:
-            EarthGlyph.image(size: art.width, now: date)
+            // 1.7.66：日出日落改用太阳圆盘（和地球、月相同一规格的星球图标），不再借地球
+            SunGlyph.image(size: art.width)
                 .draw(in: art, from: .zero, operation: .sourceOver, fraction: 1)
         case .moonrise, .moonset:
             let phase = Sky.moonPhase(at: date)
