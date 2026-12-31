@@ -113,8 +113,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
         Place.shared.start()
 
-        // 开机/更新后重启：开关还开着就把未来几天的提醒重排一遍（首次还没授权时顺手问一次）
-        SkyNotify.shared.requestIfEnabled()
+        // 开机/更新后重启：开关还开着就把未来几天的提醒重排一遍（首次还没授权时顺手问一次）。
+        // 自检（--render-* / --widget-check / --notify-* 等）不碰通知中心：
+        // 那些是从 /tmp 构建目录里的另一份二进制起来的，动一下授权就可能把系统里已授权的那份顶掉。
+        if !CommandLine.arguments.contains(where: { $0.hasPrefix("--") }) {
+            SkyNotify.shared.requestIfEnabled()
+        }
 
         // 夜里跨天：到第二天重新排，别让队列只排到启动那天
         daySink = Timer.publish(every: 3600, on: .main, in: .common).autoconnect()
@@ -143,8 +147,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
         wireWords()
 
-        // 每次启动写一份最新的两周快照给小组件
-        CalendarBridge.shared.start()
+        // 每次启动写一份最新的两周快照给小组件。
+        // 自检（--render-* / --widget-check / --notify-* 等）不碰日历：
+        // 那些是从 /tmp 构建目录起来的另一份二进制，一读日历 TCC 就把它当成另一个副本重新问授权。
+        if !CommandLine.arguments.contains(where: { $0.hasPrefix("--") }) {
+            CalendarBridge.shared.start()
+        }
 
         if CommandLine.arguments.contains("--demo-menu") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
@@ -582,6 +590,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         moonNotify.target = self
         moonNotify.state = SkyNotify.shared.moonEnabled ? .on : .off
         menu.addItem(moonNotify)
+
+        // 发版重新签名后系统会把通知授权退回「未询问」，这里给一行直达入口，不再每次启动弹框
+        if SkyNotify.shared.needsPermission {
+            let fix = NSMenuItem(title: "通知权限失效，去系统设置打开…",
+                                 action: #selector(openNotificationSettings), keyEquivalent: "")
+            fix.target = self
+            menu.addItem(fix)
+        }
         // 液态玻璃：菜单里放一根滑杆，0% = 纯系统毛玻璃，100% = 最磨砂
         let glassItem = NSMenuItem(title: "液态玻璃", action: nil, keyEquivalent: "")
         glassItem.view = makeGlassSliderView()
@@ -830,6 +846,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             }
         } else {
             inform("已关闭开机自启。")
+        }
+    }
+
+    @objc func openNotificationSettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") {
+            NSWorkspace.shared.open(url)
         }
     }
 
@@ -1477,6 +1499,12 @@ MainActor.assumeIsolated {
         try? data.write(to: URL(fileURLWithPath: path))
         print("context-panel: size=\(size) -> \(path)")
         exit(0)
+    }
+
+    if CommandLine.arguments.contains("--notify-status") {
+        // 自检：只读打印系统里的通知授权状态，不发起请求
+        SkyNotify.shared.describeStatus { exit(0) }
+        app.run()
     }
 
     if CommandLine.arguments.contains("--notify-plan") {

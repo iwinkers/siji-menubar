@@ -37,6 +37,33 @@ final class SkyNotify {
 
     var anyEnabled: Bool { sunEnabled || moonEnabled }
 
+    /// 授权在系统里丢了（每次发版重新签名后 macOS 会把通知授权退回「未询问」）。
+    /// 记一下「已经拿到过」，之后启动就不再自动弹框打扰，改在菜单里提示一次。
+    var grantedOnce: Bool {
+        get { defaults.bool(forKey: "notify.grantedOnce") }
+        set { defaults.set(newValue, forKey: "notify.grantedOnce") }
+    }
+
+    /// 需要用户去系统设置里重新打开通知（菜单据此显示一行提示）
+    private(set) var needsPermission = false
+
+    /// 只读自检：打印系统里此刻的授权状态，不发起任何请求
+    func describeStatus(done: (() -> Void)? = nil) {
+        center.getNotificationSettings { settings in
+            let name: String
+            switch settings.authorizationStatus {
+            case .notDetermined: name = "notDetermined"
+            case .denied: name = "denied"
+            case .authorized: name = "authorized"
+            case .provisional: name = "provisional"
+            case .ephemeral: name = "ephemeral"
+            @unknown default: name = "unknown"
+            }
+            print("notify-status authorization=\(name) grantedOnce=\(self.grantedOnce) needsPermission=\(self.needsPermission) sun=\(self.sunEnabled) moon=\(self.moonEnabled)")
+            DispatchQueue.main.async { done?() }
+        }
+    }
+
     /// 启动时：开关开着还没授权就趁这次问一次，之后不再反复弹
     func requestIfEnabled() {
         guard anyEnabled else {
@@ -44,12 +71,25 @@ final class SkyNotify {
             return
         }
         center.getNotificationSettings { settings in
-            if settings.authorizationStatus == .notDetermined {
-                self.center.requestAuthorization(options: [.alert, .sound]) { _, _ in
-                    DispatchQueue.main.async { self.resync() }
+            switch settings.authorizationStatus {
+            case .notDetermined:
+                if self.grantedOnce {
+                    // 以前授权过、这次被系统退回去了：别在启动时又弹一次，交给菜单里的一行提示
+                    DispatchQueue.main.async { self.needsPermission = true }
+                } else {
+                    self.center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
+                        if granted { self.grantedOnce = true }
+                        DispatchQueue.main.async { self.resync() }
+                    }
                 }
-            } else {
-                DispatchQueue.main.async { self.resync() }
+            case .denied:
+                DispatchQueue.main.async { self.needsPermission = true }
+            default:
+                self.grantedOnce = true
+                DispatchQueue.main.async {
+                    self.needsPermission = false
+                    self.resync()
+                }
             }
         }
     }
