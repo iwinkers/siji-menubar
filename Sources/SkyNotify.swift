@@ -145,6 +145,15 @@ final class SkyNotify {
         }
         syncing = true
         center.removeAllPendingNotificationRequests()
+        // 通知中心「已投递」列表里若还留着旧格式（🌇 日落、☀️⬇️ 日落 这些带 emoji 的老写法），
+        // 顺手删掉，只留现格式的四条标题，避免新旧混着排
+        center.getDeliveredNotifications { delivered in
+            let stale = delivered.map { $0.request.identifier }.filter { self.isLegacy($0) }
+            if !stale.isEmpty {
+                self.center.removeDeliveredNotifications(withIdentifiers: stale)
+                NSLog("SkyNotify: 清掉 \(stale.count) 条旧格式已投递通知 \(stale)")
+            }
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
             if self.anyEnabled { self.schedule() }
             self.syncing = false
@@ -153,6 +162,18 @@ final class SkyNotify {
                 self.resync()
             }
         }
+    }
+
+    /// 只认现格式 `siji.sky.<日出|日落|月出|月落>.<秒级时间戳>`；
+    /// 带 emoji 或别的写法（🌇 日落、☀️⬇️ 日落、siji.sky.test.*）一律算旧版遗留
+    private func isLegacy(_ identifier: String) -> Bool {
+        guard identifier.hasPrefix(prefix) else { return false }
+        let rest = String(identifier.dropFirst(prefix.count))
+        guard let dot = rest.lastIndex(of: ".") else { return true }
+        let title = String(rest[rest.startIndex ..< dot])
+        let stamp = String(rest[rest.index(after: dot)...])
+        guard SkyBadge.Kind.allCases.contains(where: { $0.title == title }) else { return true }
+        return !(stamp.count >= 9 && stamp.allSatisfy(\.isNumber))
     }
 
     private func schedule() {
@@ -246,6 +267,19 @@ final class SkyNotify {
                 print("ALL\t\(r.identifier)\t\(r.content.title)\t\(stamp)")
             }
             print("TOTAL\t\(pending.count)")
+            exit(0)
+        }
+    }
+
+    /// 只读自检：列出通知中心里已投递的条目，并标出哪些是旧格式
+    func dumpDeliveredAll() {
+        center.getDeliveredNotifications { delivered in
+            for n in delivered.sorted(by: { $0.date > $1.date }) {
+                let stamp = DateFormatter.localizedString(from: n.date, dateStyle: .none, timeStyle: .short)
+                let tag = self.isLegacy(n.request.identifier) ? "LEGACY" : "OK"
+                print("DELIVERED\t\(tag)\t\(n.request.identifier)\t\(n.request.content.title)\t\(stamp)")
+            }
+            print("TOTAL\t\(delivered.count)")
             exit(0)
         }
     }

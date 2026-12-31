@@ -1526,6 +1526,12 @@ MainActor.assumeIsolated {
         app.run()
     }
 
+    if CommandLine.arguments.contains("--notify-delivered-all") {
+        // 自检：列出通知中心已投递的条目，标出旧格式（带 emoji 的老标题），只读
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { SkyNotify.shared.dumpDeliveredAll() }
+        app.run()
+    }
+
     if let index = CommandLine.arguments.firstIndex(of: "--render-sky-badges"),
        index + 1 < CommandLine.arguments.count {
         // 自检：把四种通知缩略图各出一张 PNG，肉眼核对「真实地球 / 月相 + 升落箭头」
