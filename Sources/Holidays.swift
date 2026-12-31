@@ -108,6 +108,19 @@ enum Holidays {
         return result
     }
 
+    /// 非主线程（通知排程）里取节日表：Holidays 的缓存挂在主 actor 上，这里显式声明在主线程执行
+    nonisolated static func snapshot(from now: Date, horizonDays: Int = 366) -> [Holiday] {
+        guard Thread.isMainThread else { return [] }
+        return MainActor.assumeIsolated { upcoming(from: now, horizonDays: horizonDays) }
+    }
+
+    /// 节日名字清单（通知排程 / 旧格式清理都要在非主线程用，所以单独留一份不依赖主 actor 的名单）
+    nonisolated static let knownNames: Set<String> = [
+        "元旦", "劳动节", "国庆节", "春节", "元宵节", "端午", "七夕", "中秋", "重阳", "腊八", "除夕", "清明",
+    ]
+
+    nonisolated static func isKnownName(_ name: String) -> Bool { knownNames.contains(name) }
+
     /// 面板底部说明用：窗口截止日
     static func windowEnd(from now: Date, horizonDays: Int = 366) -> Date? {
         let greg = Calendar.current

@@ -1,7 +1,7 @@
 {
- "version": "1.7.67",
- "notes": "日出 / 日落通知缩略图改用菜单栏那条太阳高度曲线：光点钉在日出 / 日落那一刻的地平线交点上（日出贴左、日落贴右），月出 / 月落仍用真实月相",
- "url": "https://github.com/iwinkers/siji-menubar/releases/download/v1.7.67/Siji-1.7.67.dmg",
- "mirror": "https://aka.doubaocdn.com/s/T5Q0x6NkS4",
+ "version": "1.7.68",
+ "notes": "节日当天提醒：未来一年的节日（元旦、腊八、除夕、春节、元宵、清明、劳动节、端午、七夕、中秋、重阳、国庆）在当天上午 9 点弹一条系统通知，标题带节日 emoji、正文写农历；右键菜单可开关",
+ "url": "https://github.com/iwinkers/siji-menubar/releases/download/v1.7.68/Siji-1.7.68.dmg",
+ "mirror": "https://aka.doubaocdn.com/s/BAFUlIGGFx",
  "date": "2027-01-01"
 }

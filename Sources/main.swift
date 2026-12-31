@@ -591,6 +591,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         moonNotify.state = SkyNotify.shared.moonEnabled ? .on : .off
         menu.addItem(moonNotify)
 
+        // 节日当天上午 9 点弹一条，清单跟「节日」页同一份
+        let festNotify = NSMenuItem(title: "节日当天提醒", action: #selector(toggleFestivalNotify), keyEquivalent: "")
+        festNotify.target = self
+        festNotify.state = SkyNotify.shared.festivalEnabled ? .on : .off
+        menu.addItem(festNotify)
+
         // 发版重新签名后系统会把通知授权退回「未询问」，这里给一行直达入口，不再每次启动弹框
         if SkyNotify.shared.needsPermission {
             let fix = NSMenuItem(title: "通知权限失效，去系统设置打开…",
@@ -861,6 +867,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     @objc func toggleMoonNotify() {
         toggleSkyNotify(.moon, name: "月升月落")
+    }
+
+    @objc func toggleFestivalNotify() {
+        let turningOn = !SkyNotify.shared.festivalEnabled
+        SkyNotify.shared.enable(.festival) { [weak self] granted in
+            guard let self else { return }
+            if turningOn && !granted {
+                self.inform("没拿到通知权限，节日提醒不会弹。可以到「系统设置 › 通知 › 四季」里打开允许通知后再点一次。")
+            } else if turningOn {
+                self.inform("已开启节日提醒，未来一年的节日都排在当天 9 点。")
+            }
+        }
     }
 
     private func toggleSkyNotify(_ kind: SkyNotify.Kind, name: String) {

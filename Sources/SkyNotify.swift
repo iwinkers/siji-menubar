@@ -12,6 +12,10 @@ final class SkyNotify {
     /// 已经过去的事件不再排（留 30 秒余量，避免排一条马上就要弹的）
     private static let minLead: TimeInterval = 30
     private let prefix = "siji.sky."
+    /// 节日提醒用另一条前缀，清理和自检能分开看
+    private let festPrefix = "siji.fest."
+    /// 节日当天几点弹：早上 9 点，当天开工前能看到
+    private static let festivalHour = 9
     private var syncing = false
     private var queued = false
 
@@ -32,12 +36,18 @@ final class SkyNotify {
         set { defaults.set(newValue, forKey: "notify.moon"); resync() }
     }
 
+    /// 节日当天提醒（元旦、春节、中秋…那一套，跟 App 里「节日」页同一份清单）
+    var festivalEnabled: Bool {
+        get { flag("notify.festival") }
+        set { defaults.set(newValue, forKey: "notify.festival"); resync() }
+    }
+
     /// 默认开着：没存过就按开算，用户点掉才关
     private func flag(_ key: String) -> Bool {
         defaults.object(forKey: key) == nil ? true : defaults.bool(forKey: key)
     }
 
-    var anyEnabled: Bool { sunEnabled || moonEnabled }
+    var anyEnabled: Bool { sunEnabled || moonEnabled || festivalEnabled }
 
     /// 授权在系统里丢了（每次发版重新签名后 macOS 会把通知授权退回「未询问」）。
     /// 记一下「已经拿到过」，之后启动就不再自动弹框打扰，改在菜单里提示一次。
@@ -61,7 +71,7 @@ final class SkyNotify {
             case .ephemeral: name = "ephemeral"
             @unknown default: name = "unknown"
             }
-            print("notify-status authorization=\(name) grantedOnce=\(self.grantedOnce) needsPermission=\(self.needsPermission) sun=\(self.sunEnabled) moon=\(self.moonEnabled)")
+            print("notify-status authorization=\(name) grantedOnce=\(self.grantedOnce) needsPermission=\(self.needsPermission) sun=\(self.sunEnabled) moon=\(self.moonEnabled) festival=\(self.festivalEnabled)")
             DispatchQueue.main.async { done?() }
         }
     }
@@ -101,6 +111,7 @@ final class SkyNotify {
         switch kind {
         case .sun: sunEnabled.toggle()
         case .moon: moonEnabled.toggle()
+        case .festival: festivalEnabled.toggle()
         }
         guard anyEnabled else {
             done?(true)
@@ -126,7 +137,7 @@ final class SkyNotify {
         }
     }
 
-    enum Kind { case sun, moon }
+    enum Kind { case sun, moon, festival }
 
     // MARK: - 排程
 
@@ -167,6 +178,15 @@ final class SkyNotify {
     /// 只认现格式 `siji.sky.<日出|日落|月出|月落>.<秒级时间戳>`；
     /// 带 emoji 或别的写法（🌇 日落、☀️⬇️ 日落、siji.sky.test.*）一律算旧版遗留
     private func isLegacy(_ identifier: String) -> Bool {
+        if identifier.hasPrefix(festPrefix) {
+            // 现格式：siji.fest.<节日名>.<秒级时间戳>
+            let rest = String(identifier.dropFirst(festPrefix.count))
+            guard let dot = rest.lastIndex(of: ".") else { return true }
+            let name = String(rest[rest.startIndex ..< dot])
+            let stamp = String(rest[rest.index(after: dot)...])
+            guard Holidays.isKnownName(name) else { return true }
+            return !(stamp.count >= 9 && stamp.allSatisfy(\.isNumber))
+        }
         guard identifier.hasPrefix(prefix) else { return false }
         let rest = String(identifier.dropFirst(prefix.count))
         guard let dot = rest.lastIndex(of: ".") else { return true }
@@ -200,6 +220,29 @@ final class SkyNotify {
             let trigger = UNTimeIntervalNotificationTrigger(
                 timeInterval: max(1, date.timeIntervalSinceNow), repeats: false)
             center.add(UNNotificationRequest(identifier: key, content: content, trigger: trigger))
+        }
+
+        if festivalEnabled {
+            for (date, holiday) in festivalPlan(now: now, calendar: calendar) {
+                let content = UNMutableNotificationContent()
+                content.title = "\(holiday.emoji) 今天是\(holiday.name)"
+                content.body = holiday.lunar.isEmpty
+                    ? Place.shared.spot.name
+                    : "农历 \(holiday.lunar) · \(Place.shared.spot.name)"
+                let key = "\(festPrefix)\(holiday.name).\(Int(date.timeIntervalSince1970))"
+                let trigger = UNTimeIntervalNotificationTrigger(
+                    timeInterval: max(1, date.timeIntervalSinceNow), repeats: false)
+                center.add(UNNotificationRequest(identifier: key, content: content, trigger: trigger))
+            }
+        }
+    }
+
+    /// 未来一年里的节日，统一挪到当天上午 9 点
+    func festivalPlan(now: Date = Date(), calendar: Calendar = .current) -> [(Date, Holiday)] {
+        Holidays.snapshot(from: now).compactMap { h in
+            guard let at = calendar.date(bySettingHour: Self.festivalHour, minute: 0, second: 0,
+                                         of: h.date) else { return nil }
+            return at.timeIntervalSince(now) > Self.minLead ? (at, h) : nil
         }
     }
 
@@ -240,13 +283,18 @@ final class SkyNotify {
         for (date, title) in p {
             print("PLAN\t\(fmt.string(from: date))\t\(title)")
         }
-        print("TOTAL\t\(p.count)\tsun=\(sunEnabled)\tmoon=\(moonEnabled)\tplace=\(Place.shared.spot.name)")
+        if festivalEnabled {
+            for (date, h) in festivalPlan() {
+                print("PLAN\t\(fmt.string(from: date))\t\(h.emoji) 节日 · \(h.name)")
+            }
+        }
+        print("TOTAL\t\(p.count + (festivalEnabled ? festivalPlan().count : 0))\tsun=\(sunEnabled)\tmoon=\(moonEnabled)\tfestival=\(festivalEnabled)\tplace=\(Place.shared.spot.name)")
     }
 
     /// `--notify-sync --print` 用：把当前排进队列的条目打出来
     func dumpPending() {
         center.getPendingNotificationRequests { pending in
-            let mine = pending.filter { $0.identifier.hasPrefix(self.prefix) }
+            let mine = pending.filter { $0.identifier.hasPrefix(self.prefix) || $0.identifier.hasPrefix(self.festPrefix) }
                 .sorted { $0.identifier < $1.identifier }
             for r in mine {
                 let when = (r.trigger as? UNTimeIntervalNotificationTrigger)?.nextTriggerDate()
