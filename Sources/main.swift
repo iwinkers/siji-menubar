@@ -597,6 +597,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         festNotify.state = SkyNotify.shared.festivalEnabled ? .on : .off
         menu.addItem(festNotify)
 
+        // 只是静默授权时，给一行「要横幅」的入口（点了才会弹系统的授权框）
+        if SkyNotify.shared.provisionalOnly {
+            let up = NSMenuItem(title: "开启横幅提醒…", action: #selector(upgradeNotifyAlerts), keyEquivalent: "")
+            up.target = self
+            menu.addItem(up)
+        }
+
         // 发版重新签名后系统会把通知授权退回「未询问」，这里给一行直达入口，不再每次启动弹框
         if SkyNotify.shared.needsPermission {
             let fix = NSMenuItem(title: "通知权限失效，去系统设置打开…",
@@ -867,6 +874,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     @objc func toggleMoonNotify() {
         toggleSkyNotify(.moon, name: "月升月落")
+    }
+
+    @objc func upgradeNotifyAlerts() {
+        SkyNotify.shared.upgradeToAlerts { [weak self] granted in
+            guard let self else { return }
+            self.refreshMenuBar()
+            if !granted {
+                self.inform("没拿到横幅授权。可以到「系统设置 › 通知 › 四季」里打开允许通知后再点一次。")
+            }
+        }
     }
 
     @objc func toggleFestivalNotify() {

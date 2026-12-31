@@ -9,9 +9,10 @@ struct ContextPanelView: View {
     var dismiss: () -> Void
 
     @State private var hovered: String?
-    /// 两个通知开关的镜像：菜单行勾选状态要能马上反映
+    /// 三个通知开关的镜像：菜单行勾选状态要能马上反映
     @State private var sunOn = SkyNotify.shared.sunEnabled
     @State private var moonOn = SkyNotify.shared.moonEnabled
+    @State private var festivalOn = SkyNotify.shared.festivalEnabled
 
     private let width: CGFloat = 224
     /// 菜单里勾选图标占的左侧栏，所有行都留出这块，文字才对得齐
@@ -48,6 +49,10 @@ struct ContextPanelView: View {
 
             menuRow("notifyMoon", title: "月升月落提醒", check: moonOn) {
                 dismiss(); app.toggleMoonNotify(); refreshSky()
+            }
+
+            menuRow("notifyFestival", title: "节日当天提醒", check: festivalOn) {
+                dismiss(); app.toggleFestivalNotify(); refreshSky()
             }
 
             glassRow
@@ -120,6 +125,7 @@ struct ContextPanelView: View {
     private func refreshSky() {
         sunOn = SkyNotify.shared.sunEnabled
         moonOn = SkyNotify.shared.moonEnabled
+        festivalOn = SkyNotify.shared.festivalEnabled
     }
 
     private var separator: some View {

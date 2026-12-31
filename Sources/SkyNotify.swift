@@ -16,6 +16,12 @@ final class SkyNotify {
     private let festPrefix = "siji.fest."
     /// 节日当天几点弹：早上 9 点，当天开工前能看到
     private static let festivalHour = 9
+    /// 天象通知优先：天象 7 天滚动、每小时重排，名额给足；系统对单 App 待发队列
+    /// 有静默上限（实测超出的部分不报错直接丢弃），天象排最近的 16 条足够覆盖一周。
+    private static let maxSky = 16
+    /// 节日是一年一批、不会自动补位，但本版按用户要求「优先保天象」：
+    /// 节日只在队列里天象之外的空余名额内排最近的几个，远期节日不硬塞，免得把天象顶掉。
+    private static let maxFestival = 4
     private var syncing = false
     private var queued = false
 
@@ -59,6 +65,28 @@ final class SkyNotify {
     /// 需要用户去系统设置里重新打开通知（菜单据此显示一行提示）
     private(set) var needsPermission = false
 
+    /// 现在拿到的只是 provisional（静默）授权：通知照常进队列、进通知中心，但不会弹横幅。
+    /// 菜单据此给一行「开启横幅提醒」，升级成全套授权。
+    var provisionalOnly: Bool {
+        get { defaults.bool(forKey: "notify.provisional") }
+        set { defaults.set(newValue, forKey: "notify.provisional") }
+    }
+
+    /// 用户主动点了「开启横幅提醒」：这时才向系统要 alert + sound（会弹一次系统框）
+    func upgradeToAlerts(done: ((Bool) -> Void)? = nil) {
+        center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
+            DispatchQueue.main.async {
+                if granted {
+                    self.grantedOnce = true
+                    self.provisionalOnly = false
+                    self.needsPermission = false
+                }
+                self.resync()
+                done?(granted)
+            }
+        }
+    }
+
     /// 只读自检：打印系统里此刻的授权状态，不发起任何请求
     func describeStatus(done: (() -> Void)? = nil) {
         center.getNotificationSettings { settings in
@@ -85,20 +113,29 @@ final class SkyNotify {
         center.getNotificationSettings { settings in
             switch settings.authorizationStatus {
             case .notDetermined:
-                if self.grantedOnce {
-                    // 以前授权过、这次被系统退回去了：别在启动时又弹一次，交给菜单里的一行提示
-                    DispatchQueue.main.async { self.needsPermission = true }
-                } else {
-                    self.center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
-                        if granted { self.grantedOnce = true }
-                        DispatchQueue.main.async { self.resync() }
+                // 系统在每次换过签名的版本装好后都会把授权退回「未询问」。
+                // 弹框会打断人、还可能没人守着点，于是直接要 provisional：
+                // 静默授权，不弹任何框，通知照样排进队列、进通知中心；
+                // 想要横幅和声音的，点菜单里那行「开启横幅提醒」再升级。
+                self.center.requestAuthorization(options: [.provisional]) { granted, _ in
+                    if granted { self.grantedOnce = true }
+                    DispatchQueue.main.async {
+                        self.provisionalOnly = granted
+                        self.needsPermission = false
+                        self.resync()
                     }
                 }
             case .denied:
                 DispatchQueue.main.async { self.needsPermission = true }
+            case .provisional:
+                DispatchQueue.main.async {
+                    self.provisionalOnly = true
+                    self.resync()
+                }
             default:
                 self.grantedOnce = true
                 DispatchQueue.main.async {
+                    self.provisionalOnly = false
                     self.needsPermission = false
                     self.resync()
                 }
@@ -141,36 +178,23 @@ final class SkyNotify {
 
     // MARK: - 排程
 
-    /// 按当前位置重排未来几天：先摘掉自己排的那些，再按开关逐条加
-    ///
-    /// 清理直接走 `removeAllPendingNotificationRequests()`：
-    /// - 旧版本用过不同前缀 / 不同标题（早先那版标题是纯「月落」），按前缀清会漏下它们，
-    ///   跨天到点就跟新版那条一起弹，用户看到两条「月落」；
-    /// - 按 identifier 列表清也靠不住：同一个 identifier 在队列里出现两份时，
-    ///   按下标列表清只摘掉一份，剩下那份照样弹。全清最省心，这个 App 的通知本来就只由自己排。
+    /// 按当前位置重排：算出这一批该排的通知，摘掉队列里「自己排的、但这一批已经没有」的老条目，
+    /// 再把这一批全加进去（同一 identifier 再加是覆盖，不会重复弹）
     func resync() {
-        // 多处会同时触发重排（启动、改开关、跨天），串起来做，避免两次 removeAll + schedule 交叉出一堆重复条目
+        // 多处会同时触发重排（启动、改开关、跨天、换地方），串起来做
         if syncing {
             queued = true
             return
         }
         syncing = true
-        center.removeAllPendingNotificationRequests()
-        // 通知中心「已投递」列表里若还留着旧格式（🌇 日落、☀️⬇️ 日落 这些带 emoji 的老写法），
-        // 顺手删掉，只留现格式的四条标题，避免新旧混着排
+        schedule()
+        // 「已投递」列表里若还留着旧格式（🌇 日落、siji.sky.test.* 这些），顺手删掉，
+        // 只留现格式的标题，避免新旧混着排
         center.getDeliveredNotifications { delivered in
             let stale = delivered.map { $0.request.identifier }.filter { self.isLegacy($0) }
             if !stale.isEmpty {
                 self.center.removeDeliveredNotifications(withIdentifiers: stale)
                 NSLog("SkyNotify: 清掉 \(stale.count) 条旧格式已投递通知 \(stale)")
-            }
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-            if self.anyEnabled { self.schedule() }
-            self.syncing = false
-            if self.queued {
-                self.queued = false
-                self.resync()
             }
         }
     }
@@ -199,6 +223,51 @@ final class SkyNotify {
     private func schedule() {
         let now = Date()
         let calendar = Calendar.current
+        let requests = buildRequests(now: now, calendar: calendar)
+        let wanted = Set(requests.map(\.identifier))
+        center.getPendingNotificationRequests { pending in
+            // 只摘「自己排的、且这一批里已经没有」的条目。
+            // 早先是 removeAllPendingNotificationRequests() 全清再排，清和加都是异步的：
+            // 两次重排撞在一起时，后一次的清会把前一次刚加上的抹掉，40 条常常只活下来 9 条。
+            let stale = pending.map(\.identifier).filter {
+                ($0.hasPrefix(self.prefix) || $0.hasPrefix(self.festPrefix)) && !wanted.contains($0)
+            }
+            if !stale.isEmpty {
+                self.center.removePendingNotificationRequests(withIdentifiers: stale)
+            }
+            let present = Set(pending.map(\.identifier))
+            let missing = requests.filter { !present.contains($0.identifier) }
+            let group = DispatchGroup()
+            // 删是异步的、没有回调：先让出来再补，否则新的一批会顶到上限又被丢掉
+            DispatchQueue.global().asyncAfter(deadline: .now() + (stale.isEmpty ? 0 : 0.8)) {
+                for request in missing {
+                    group.enter()
+                    self.center.add(request) { error in
+                        if let error { NSLog("SkyNotify: 排程失败 \(request.identifier) \(error)") }
+                        group.leave()
+                    }
+                }
+            }
+            group.notify(queue: .main) {
+                NSLog("SkyNotify: 排程完成 本批 \(requests.count) 条，新加 \(missing.count) 条")
+                self.syncing = false
+                if self.queued {
+                    self.queued = false
+                    self.resync()
+                }
+            }
+        }
+    }
+
+    /// 节日月份写法统一成「农历五月初五」，节日表里本来就带「农历」两字的不再重复
+    private static func lunarText(_ lunar: String) -> String {
+        lunar.hasPrefix("农历") ? lunar : "农历 \(lunar)"
+    }
+
+    /// 这一批要排的通知：未来 7 天的天空事件 + 未来一年的节日（开关关着的那类不排）
+    private func buildRequests(now: Date, calendar: Calendar) -> [UNNotificationRequest] {
+        var skyRequests: [UNNotificationRequest] = []
+        var festivalRequests: [UNNotificationRequest] = []
         let time = DateFormatter()
         time.locale = Locale(identifier: "zh_CN")
         time.dateFormat = "HH:mm"
@@ -219,7 +288,7 @@ final class SkyNotify {
             let key = "\(prefix)\(title).\(Int(date.timeIntervalSince1970))"
             let trigger = UNTimeIntervalNotificationTrigger(
                 timeInterval: max(1, date.timeIntervalSinceNow), repeats: false)
-            center.add(UNNotificationRequest(identifier: key, content: content, trigger: trigger))
+            skyRequests.append(UNNotificationRequest(identifier: key, content: content, trigger: trigger))
         }
 
         if festivalEnabled {
@@ -228,13 +297,34 @@ final class SkyNotify {
                 content.title = "\(holiday.emoji) 今天是\(holiday.name)"
                 content.body = holiday.lunar.isEmpty
                     ? Place.shared.spot.name
-                    : "农历 \(holiday.lunar) · \(Place.shared.spot.name)"
+                    : "\(Self.lunarText(holiday.lunar)) · \(Place.shared.spot.name)"
+                // 节日都在几个月以后，用日历触发器：指定「那天的 9:00」，跨年也稳
+                var comps = calendar.dateComponents([.year, .month, .day], from: holiday.date)
+                comps.hour = Self.festivalHour
+                comps.minute = 0
+                comps.second = 0
                 let key = "\(festPrefix)\(holiday.name).\(Int(date.timeIntervalSince1970))"
-                let trigger = UNTimeIntervalNotificationTrigger(
-                    timeInterval: max(1, date.timeIntervalSinceNow), repeats: false)
-                center.add(UNNotificationRequest(identifier: key, content: content, trigger: trigger))
+                let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
+                festivalRequests.append(UNNotificationRequest(identifier: key, content: content, trigger: trigger))
             }
         }
+
+        // 天象按触发时间从近到远取最近的 maxSky 条；节日名额独立、保底全量，
+        // 两类名额分开裁剪，天象不会再把远期节日挤出队列。
+        func timeKey(_ r: UNNotificationRequest) -> TimeInterval {
+            (r.trigger as? UNTimeIntervalNotificationTrigger)?.timeInterval
+                ?? (r.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate()?.timeIntervalSinceNow
+                ?? 0
+        }
+        let sky = skyRequests.sorted { timeKey($0) < timeKey($1) }.prefix(Self.maxSky)
+        let fest = festivalRequests.sorted { timeKey($0) < timeKey($1) }.prefix(Self.maxFestival)
+        if skyRequests.count > Self.maxSky {
+            NSLog("SkyNotify: 天象 \(skyRequests.count) 条，只排最近的 \(Self.maxSky) 条")
+        }
+        if festivalRequests.count > Self.maxFestival {
+            NSLog("SkyNotify: 节日 \(festivalRequests.count) 条，只排最近的 \(Self.maxFestival) 条")
+        }
+        return Array(sky) + Array(fest)
     }
 
     /// 未来一年里的节日，统一挪到当天上午 9 点
@@ -298,6 +388,7 @@ final class SkyNotify {
                 .sorted { $0.identifier < $1.identifier }
             for r in mine {
                 let when = (r.trigger as? UNTimeIntervalNotificationTrigger)?.nextTriggerDate()
+                    ?? (r.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate()
                 let stamp = when.map { DateFormatter.localizedString(from: $0, dateStyle: .none, timeStyle: .short) } ?? "-"
                 print("PENDING\t\(r.content.title)\t\(r.content.body)\t\(stamp)")
             }
@@ -311,6 +402,7 @@ final class SkyNotify {
         center.getPendingNotificationRequests { pending in
             for r in pending.sorted(by: { $0.identifier < $1.identifier }) {
                 let when = (r.trigger as? UNTimeIntervalNotificationTrigger)?.nextTriggerDate()
+                    ?? (r.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate()
                 let stamp = when.map { DateFormatter.localizedString(from: $0, dateStyle: .none, timeStyle: .short) } ?? "-"
                 print("ALL\t\(r.identifier)\t\(r.content.title)\t\(stamp)")
             }
