@@ -129,9 +129,14 @@ final class SkyNotify {
     // MARK: - 排程
 
     /// 按当前位置重排未来几天：先摘掉自己排的那些，再按开关逐条加
+    ///
+    /// 清理时把「本 App 的全部待发通知」都摘掉，不按 identifier 前缀筛：
+    /// 旧版本用过不同前缀/不同标题（比如早先那版标题是纯「月落」），
+    /// 只按当前前缀清会漏下它们，跨天排程一到点就跟新版那条同时弹出，
+    /// 用户就会看到两条「月落」。
     func resync() {
         center.getPendingNotificationRequests { pending in
-            let mine = pending.map(\.identifier).filter { $0.hasPrefix(self.prefix) }
+            let mine = pending.map(\.identifier)
             if !mine.isEmpty {
                 self.center.removePendingNotificationRequests(withIdentifiers: mine)
             }
@@ -210,6 +215,19 @@ final class SkyNotify {
                 print("PENDING\t\(r.content.title)\t\(r.content.body)\t\(stamp)")
             }
             print("TOTAL\t\(mine.count)")
+            exit(0)
+        }
+    }
+
+    /// `--notify-pending-all` 用：不按前缀筛，把队列里所有条目（含旧版本残留）打出来
+    func dumpPendingAll() {
+        center.getPendingNotificationRequests { pending in
+            for r in pending.sorted(by: { $0.identifier < $1.identifier }) {
+                let when = (r.trigger as? UNTimeIntervalNotificationTrigger)?.nextTriggerDate()
+                let stamp = when.map { DateFormatter.localizedString(from: $0, dateStyle: .none, timeStyle: .short) } ?? "-"
+                print("ALL\t\(r.identifier)\t\(r.content.title)\t\(stamp)")
+            }
+            print("TOTAL\t\(pending.count)")
             exit(0)
         }
     }

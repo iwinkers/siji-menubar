@@ -1520,6 +1520,12 @@ MainActor.assumeIsolated {
         app.run()
     }
 
+    if CommandLine.arguments.contains("--notify-pending-all") {
+        // 自检：不按前缀筛，打印队列里全部条目（含旧版本残留），只读
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { SkyNotify.shared.dumpPendingAll() }
+        app.run()
+    }
+
     if CommandLine.arguments.contains("--selftest-glass") {
         delegate.selftestGlass()
     }
