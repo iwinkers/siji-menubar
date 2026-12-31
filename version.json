@@ -1,7 +1,7 @@
 {
- "version": "1.7.63",
- "notes": "日出日落 / 月出月落的通知带上菜单栏里真实绘制的地球与月相缩略图，右下角标升落箭头，标题改回纯文字",
- "url": "https://github.com/iwinkers/siji-menubar/releases/download/v1.7.63/Siji-1.7.63.dmg",
- "mirror": "https://aka.doubaocdn.com/s/QzWE6CMfda",
+ "version": "1.7.64",
+ "notes": "通知重排改为整队清空再重排并串行执行，彻底消除同一事件重复弹出的通知",
+ "url": "https://github.com/iwinkers/siji-menubar/releases/download/v1.7.64/Siji-1.7.64.dmg",
+ "mirror": "https://aka.doubaocdn.com/s/kIW7FO9kqz",
  "date": "2026-12-31"
 }
