@@ -12,6 +12,8 @@ final class SkyNotify {
     /// 已经过去的事件不再排（留 30 秒余量，避免排一条马上就要弹的）
     private static let minLead: TimeInterval = 30
     private let prefix = "siji.sky."
+    private var syncing = false
+    private var queued = false
 
     private var center: UNUserNotificationCenter { .current() }
     private var defaults: UserDefaults { .standard }
@@ -130,18 +132,26 @@ final class SkyNotify {
 
     /// 按当前位置重排未来几天：先摘掉自己排的那些，再按开关逐条加
     ///
-    /// 清理时把「本 App 的全部待发通知」都摘掉，不按 identifier 前缀筛：
-    /// 旧版本用过不同前缀/不同标题（比如早先那版标题是纯「月落」），
-    /// 只按当前前缀清会漏下它们，跨天排程一到点就跟新版那条同时弹出，
-    /// 用户就会看到两条「月落」。
+    /// 清理直接走 `removeAllPendingNotificationRequests()`：
+    /// - 旧版本用过不同前缀 / 不同标题（早先那版标题是纯「月落」），按前缀清会漏下它们，
+    ///   跨天到点就跟新版那条一起弹，用户看到两条「月落」；
+    /// - 按 identifier 列表清也靠不住：同一个 identifier 在队列里出现两份时，
+    ///   按下标列表清只摘掉一份，剩下那份照样弹。全清最省心，这个 App 的通知本来就只由自己排。
     func resync() {
-        center.getPendingNotificationRequests { pending in
-            let mine = pending.map(\.identifier)
-            if !mine.isEmpty {
-                self.center.removePendingNotificationRequests(withIdentifiers: mine)
+        // 多处会同时触发重排（启动、改开关、跨天），串起来做，避免两次 removeAll + schedule 交叉出一堆重复条目
+        if syncing {
+            queued = true
+            return
+        }
+        syncing = true
+        center.removeAllPendingNotificationRequests()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+            if self.anyEnabled { self.schedule() }
+            self.syncing = false
+            if self.queued {
+                self.queued = false
+                self.resync()
             }
-            guard self.anyEnabled else { return }
-            self.schedule()
         }
     }
 
