@@ -156,6 +156,14 @@ final class SkyNotify {
             let content = UNMutableNotificationContent()
             content.title = title
             content.body = "\(time.string(from: date)) · \(Place.shared.spot.name)"
+            // 横幅右侧的缩略图：菜单栏里那颗真实的地球 / 月相，带升落箭头
+            if let kind = SkyBadge.Kind.of(title: title),
+               let url = SkyBadge.pngURL(kind, at: date),
+               let attachment = try? UNNotificationAttachment(
+                   identifier: "\(prefix)\(kind.rawValue).\(Int(date.timeIntervalSince1970))",
+                   url: url, options: nil) {
+                content.attachments = [attachment]
+            }
             // 不响铃：半夜的月落也不该把人叫醒，横幅提醒就够
             let key = "\(prefix)\(title).\(Int(date.timeIntervalSince1970))"
             let trigger = UNTimeIntervalNotificationTrigger(
@@ -172,12 +180,12 @@ final class SkyNotify {
             guard let day = calendar.date(byAdding: .day, value: offset, to: now) else { continue }
             let sky = Sky.today(day, calendar: calendar, latitude: spot.lat, longitude: spot.lon)
             if sunEnabled {
-                if let t = sky.sunrise, t.timeIntervalSince(now) > Self.minLead { plans.append((t, "☀️⬆️ 日出")) }
-                if let t = sky.sunset, t.timeIntervalSince(now) > Self.minLead { plans.append((t, "☀️⬇️ 日落")) }
+                if let t = sky.sunrise, t.timeIntervalSince(now) > Self.minLead { plans.append((t, SkyBadge.Kind.sunrise.title)) }
+                if let t = sky.sunset, t.timeIntervalSince(now) > Self.minLead { plans.append((t, SkyBadge.Kind.sunset.title)) }
             }
             if moonEnabled {
-                if let t = sky.moonrise, t.timeIntervalSince(now) > Self.minLead { plans.append((t, "🌙⬆️ 月出")) }
-                if let t = sky.moonset, t.timeIntervalSince(now) > Self.minLead { plans.append((t, "🌙⬇️ 月落")) }
+                if let t = sky.moonrise, t.timeIntervalSince(now) > Self.minLead { plans.append((t, SkyBadge.Kind.moonrise.title)) }
+                if let t = sky.moonset, t.timeIntervalSince(now) > Self.minLead { plans.append((t, SkyBadge.Kind.moonset.title)) }
             }
         }
         // 相邻两天可能会算出同一个事件（月出在跨天时落两次），按「事件 + 分钟」去重
@@ -229,6 +237,23 @@ final class SkyNotify {
             }
             print("TOTAL\t\(pending.count)")
             exit(0)
+        }
+    }
+
+    /// `--notify-test` 用：4 秒后弹一条带缩略图的通知，只为肉眼核对横幅里的图标
+    func postTest() {
+        let content = UNMutableNotificationContent()
+        let kind = SkyBadge.Kind.moonset
+        content.title = kind.title
+        content.body = "示例 · 缩略图自检"
+        if let url = SkyBadge.pngURL(kind, at: Date()),
+           let attachment = try? UNNotificationAttachment(identifier: "\(prefix)test", url: url, options: nil) {
+            content.attachments = [attachment]
+        }
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 4, repeats: false)
+        center.add(UNNotificationRequest(identifier: "\(prefix)test.\(Int(Date().timeIntervalSince1970))",
+                                         content: content, trigger: trigger)) { error in
+            print(error.map { "notify-test error: \($0)" } ?? "notify-test scheduled")
         }
     }
 }

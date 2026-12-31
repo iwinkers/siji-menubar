@@ -1526,6 +1526,22 @@ MainActor.assumeIsolated {
         app.run()
     }
 
+    if let index = CommandLine.arguments.firstIndex(of: "--render-sky-badges"),
+       index + 1 < CommandLine.arguments.count {
+        // 自检：把四种通知缩略图各出一张 PNG，肉眼核对「真实地球 / 月相 + 升落箭头」
+        let dir = CommandLine.arguments[index + 1]
+        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        let made = SkyBadge.renderSheet(to: dir)
+        print("sky-badges \(made.count) -> \(dir)")
+        exit(0)
+    }
+
+    if CommandLine.arguments.contains("--notify-test") {
+        // 自检：4 秒后弹一条带缩略图的通知，肉眼核对横幅里的图标
+        SkyNotify.shared.postTest()
+        app.run()
+    }
+
     if CommandLine.arguments.contains("--selftest-glass") {
         delegate.selftestGlass()
     }
