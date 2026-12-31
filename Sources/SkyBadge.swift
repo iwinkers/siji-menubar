@@ -1,6 +1,6 @@
 import AppKit
 
-/// 通知横幅右侧的那张小图：直接用菜单栏里真实绘制的太阳 / 月相，
+/// 通知横幅右侧的那张小图：直接用菜单栏里真实绘制的太阳高度曲线 / 月相，
 /// 放进一枚深色圆角小片里（浅色横幅上也看得清），右下角标一个升 / 落箭头。
 ///
 /// 说明：macOS 横幅最左边那个位置画的是 App 图标，系统不允许按条换，
@@ -49,8 +49,17 @@ enum SkyBadge {
     static func renderSheet(to dir: String) -> [String] {
         var made: [String] = []
         let now = Date()
+        let sun = Sky.sunTimes(on: now, calendar: .current)
+        let moon = Sky.moonTimes(on: now, calendar: .current)
         for kind in Kind.allCases {
-            guard let data = png(kind, at: now) else { continue }
+            let at: Date
+            switch kind {
+            case .sunrise: at = sun.rise ?? now
+            case .sunset: at = sun.set ?? now
+            case .moonrise: at = moon.rise ?? now
+            case .moonset: at = moon.set ?? now
+            }
+            guard let data = png(kind, at: at) else { continue }
             let path = (dir as NSString).appendingPathComponent("\(kind.rawValue).png")
             try? data.write(to: URL(fileURLWithPath: path))
             made.append(path)
@@ -87,9 +96,20 @@ enum SkyBadge {
         let art = full.insetBy(dx: inset, dy: inset)
         switch kind {
         case .sunrise, .sunset:
-            // 1.7.66：日出日落改用太阳圆盘（和地球、月相同一规格的星球图标），不再借地球
-            SunGlyph.image(size: art.width)
-                .draw(in: art, from: .zero, operation: .sourceOver, fraction: 1)
+            // 1.7.67：日出日落改用菜单栏那条太阳高度曲线（日出时光点贴左侧地平线、日落时贴右侧），
+            // 和菜单栏看到的是同一张图，不再用太阳圆盘
+            let sun = Sky.sunTimes(on: date, calendar: .current)
+            // 光点钉在事件那一刻：日出贴左侧地平线、日落贴右侧，一眼分得出是哪个
+            let dayStart = Calendar.current.startOfDay(for: date)
+            let pin = CGFloat(date.timeIntervalSince(dayStart) / (24 * 3600))
+            // 曲线整体放在偏上的横条里：地平线要落在右下角箭头之上，日落那个光点才不会被箭头挡住
+            let arc = CGRect(x: side * 0.09, y: side * 0.30,
+                             width: side * 0.82, height: side * 0.56)
+            SunArc.image(width: arc.width, height: arc.height,
+                         sunrise: sun.rise, sunset: sun.set, now: date,
+                         lit: NSColor(srgbRed: 0.98, green: 0.74, blue: 0.32, alpha: 1),
+                         pin: pin, dot: arc.width * 0.075)
+                .draw(in: arc, from: .zero, operation: .sourceOver, fraction: 1)
         case .moonrise, .moonset:
             let phase = Sky.moonPhase(at: date)
             MoonGlyph.image(angle: phase.angle, size: art.width, lit: .white,

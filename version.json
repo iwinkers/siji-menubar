@@ -1,7 +1,7 @@
 {
- "version": "1.7.66",
- "notes": "通知缩略图：日出 / 日落改用自绘太阳圆盘（光球 + 米粒组织 + 临边昏暗 + 细日冕），与菜单栏地球、月相同一规格；月出 / 月落继续用真实月相。",
- "url": "https://github.com/iwinkers/siji-menubar/releases/download/v1.7.66/Siji-1.7.66.dmg",
- "mirror": "https://aka.doubaocdn.com/s/oVV4nMWuaU",
+ "version": "1.7.67",
+ "notes": "日出 / 日落通知缩略图改用菜单栏那条太阳高度曲线：光点钉在日出 / 日落那一刻的地平线交点上（日出贴左、日落贴右），月出 / 月落仍用真实月相",
+ "url": "https://github.com/iwinkers/siji-menubar/releases/download/v1.7.67/Siji-1.7.67.dmg",
+ "mirror": "https://aka.doubaocdn.com/s/T5Q0x6NkS4",
  "date": "2027-01-01"
 }

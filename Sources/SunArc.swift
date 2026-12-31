@@ -18,11 +18,14 @@ enum SunArc {
         return "\(bucket)|\(rise)|\(set)"
     }
 
-    static func image(width: CGFloat, height: CGFloat, sunrise: Date?, sunset: Date?, now: Date, lit: NSColor) -> NSImage {
-        let key = "\(width)-\(height)-\(stamp(now: now, sunrise: sunrise, sunset: sunset))-\(lit.description)"
+    /// pin：把光点钉在这一天里的某个时刻（0…1），不按整点走。通知缩略图用它把光点
+    /// 精确压在日出 / 日落那一刻的地平线交点上；dot：光点半径，菜单栏用默认 1.6。
+    static func image(width: CGFloat, height: CGFloat, sunrise: Date?, sunset: Date?, now: Date, lit: NSColor,
+                      pin: CGFloat? = nil, dot: CGFloat = 1.6) -> NSImage {
+        let key = "\(width)-\(height)-\(stamp(now: now, sunrise: sunrise, sunset: sunset))-\(lit.description)-\(pin.map { String(format: "%.4f", Double($0)) } ?? "-")-\(dot)"
         if let hit = cache[key] { return hit }
         let image = NSImage(size: NSSize(width: width, height: height), flipped: false) { _ in
-            draw(width: width, height: height, sunrise: sunrise, sunset: sunset, now: now, lit: lit)
+            draw(width: width, height: height, sunrise: sunrise, sunset: sunset, now: now, lit: lit, pin: pin, dot: dot)
             return true
         }
         cache[key] = image
@@ -30,7 +33,7 @@ enum SunArc {
         return image
     }
 
-    private static func draw(width: CGFloat, height: CGFloat, sunrise: Date?, sunset: Date?, now: Date, lit: NSColor) {
+    private static func draw(width: CGFloat, height: CGFloat, sunrise: Date?, sunset: Date?, now: Date, lit: NSColor, pin: CGFloat?, dot: CGFloat) {
         guard let ctx = NSGraphicsContext.current?.cgContext,
               let rise = sunrise, let set = sunset, set > rise else { return }
 
@@ -102,11 +105,18 @@ enum SunArc {
         ctx.restoreGState()
 
         // 当前时刻的光点
-        let r: CGFloat = 1.6
+        let r: CGFloat = dot
         let x: CGFloat
         let y: CGFloat
-        let alt = Sky.sunAltitude(at: hourMark)
-        if hourMark >= start && hourMark <= end {
+        var alt = Sky.sunAltitude(at: hourMark)
+        var isDay = alt >= 0 && hourMark >= rise && hourMark <= set
+        if let pin {
+            // 钉在指定时刻：通知缩略图用，正好落在日出 / 日落那个地平线交点上
+            alt = 0
+            isDay = true
+            x = min(max(pin * width, r + 0.2), width - r - 0.2)
+            y = horizon
+        } else if hourMark >= start && hourMark <= end {
             let t = CGFloat(hourMark.timeIntervalSince(start) / span)
             x = min(max(t * width, r + 0.2), width - r - 0.2)
             y = yPosition(alt)
@@ -115,7 +125,7 @@ enum SunArc {
             y = horizon - downSpan
         }
 
-        if alt >= 0 && hourMark >= rise && hourMark <= set {
+        if isDay {
             // 白天：实心亮点 + 光晕
             ctx.setFillColor(lit.withAlphaComponent(0.20).cgColor)
             ctx.fillEllipse(in: CGRect(x: x - r * 1.7, y: y - r * 1.7, width: r * 3.4, height: r * 3.4))
