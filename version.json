@@ -1,7 +1,7 @@
 {
- "version": "1.7.61",
- "notes": "通知权限不再每次更新后重新询问：升级后沿用首次授权；自检不再触碰通知中心与日历",
- "url": "https://github.com/iwinkers/siji-menubar/releases/download/v1.7.61/Siji-1.7.61.dmg",
- "mirror": "https://aka.doubaocdn.com/s/2TA0UNlHBT",
+ "version": "1.7.62",
+ "notes": "修复重复的月落/月出通知：重排时会把旧版本残留的待发通知一并清掉",
+ "url": "https://github.com/iwinkers/siji-menubar/releases/download/v1.7.62/Siji-1.7.62.dmg",
+ "mirror": "https://aka.doubaocdn.com/s/PR7aUhwiM7",
  "date": "2026-12-31"
 }
