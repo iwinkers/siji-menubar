@@ -1,6 +1,6 @@
 #!/bin/bash
 # 四季（Siji）构建脚本  版本见下面 VERSION：本机自签构建，产物在 build/四季.app
-VERSION="1.7.70"
+VERSION="1.7.71"
 set -e
 cd "$(dirname "$0")"
 command -v xcodegen >/dev/null || { echo "需要 xcodegen：brew install xcodegen"; exit 1; }
@@ -9,7 +9,10 @@ command -v xcodegen >/dev/null || { echo "需要 xcodegen：brew install xcodege
 
 xcodegen generate
 xcodebuild -project Siji.xcodeproj -target Siji -configuration Release \
-  -arch arm64 CONFIGURATION_BUILD_DIR="$PWD/build" CODE_SIGNING_ALLOWED=NO build
+  -arch arm64 CONFIGURATION_BUILD_DIR="$PWD/build" CODE_SIGNING_ALLOWED=NO \
+  DerivedDataPath="$PWD/DerivedData" \
+  OTHER_SWIFT_FLAGS="-external-plugin-path /Users/iwinkers/tmp-macro-plugins#/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift-plugin-server" \
+  build
 # 小组件扩展的版本号必须跟着发版一起涨：chronod 按 appex 的 CFBundleVersion 缓存清单
 BUILD_NUM=$(echo "$VERSION" | tr -d '.')
 for plist in "build/四季.app/Contents/PlugIns/SijiWidget.appex/Contents/Info.plist" "build/四季.app/Contents/Info.plist"; do

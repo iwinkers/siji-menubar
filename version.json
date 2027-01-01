@@ -1,7 +1,7 @@
 {
- "version": "1.7.70",
- "notes": "节日提醒补上面板开关；天象与节日通知名额分开、优先保天象（天象最近 16 条、节日最近 4 条）；授权改静默授权，菜单可一键升级横幅提醒；重排改增量更新，避免通知只活下几条",
- "url": "https://github.com/iwinkers/siji-menubar/releases/download/v1.7.70/Siji-1.7.70.dmg",
- "mirror": "https://aka.doubaocdn.com/s/1n7ha95fTp",
+ "version": "1.7.71",
+ "notes": "通知横幅去掉日出/日落/月出/月落的上下箭头徽章，只保留太阳高度曲线与月相，主体居中显示",
+ "url": "https://github.com/iwinkers/siji-menubar/releases/download/v1.7.71/Siji-1.7.71.dmg",
+ "mirror": "",
  "date": "2027-01-01"
 }
