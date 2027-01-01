@@ -1,7 +1,7 @@
 {
- "version": "1.7.71",
- "notes": "通知横幅去掉日出/日落/月出/月落的上下箭头徽章，只保留太阳高度曲线与月相，主体居中显示",
- "url": "https://github.com/iwinkers/siji-menubar/releases/download/v1.7.71/Siji-1.7.71.dmg",
- "mirror": "https://aka.doubaocdn.com/s/XUMxmrSHV9",
+ "version": "1.7.72",
+ "notes": "通知横幅太阳高度曲线改为与菜单栏同款扁长比例并居中；缩略图背景改透明，去掉深色圆角底片",
+ "url": "https://github.com/iwinkers/siji-menubar/releases/download/v1.7.72/Siji-1.7.72.dmg",
+ "mirror": "https://aka.doubaocdn.com/s/i8cnVore7l",
  "date": "2027-01-01"
 }

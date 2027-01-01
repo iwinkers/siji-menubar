@@ -1,7 +1,7 @@
 import AppKit
 
 /// 通知横幅右侧的那张小图：直接用菜单栏里真实绘制的太阳高度曲线 / 月相，
-/// 放进一枚深色圆角小片里（浅色横幅上也看得清）。
+/// 透明背景，图形直接落在横幅底色上。
 ///
 /// 说明：macOS 横幅最左边那个位置画的是 App 图标，系统不允许按条换，
 /// 所以「通知前面的图标」只能落在附件缩略图这一格。
@@ -83,13 +83,7 @@ enum SkyBadge {
         NSGraphicsContext.current = ctx
 
         let full = CGRect(x: 0, y: 0, width: side, height: side)
-        // 深色圆角小片：月相是白纹理、地球是彩色的，压在浅色横幅上才立得住
-        let tile = NSBezierPath(roundedRect: full.insetBy(dx: 1, dy: 1),
-                                xRadius: side * 0.24, yRadius: side * 0.24)
-        tile.addClip()
-        NSGradient(starting: NSColor(srgbRed: 0.13, green: 0.14, blue: 0.17, alpha: 1),
-                   ending: NSColor(srgbRed: 0.05, green: 0.06, blue: 0.08, alpha: 1))?
-            .draw(in: full, angle: -90)
+        // 背景透明：图形直接画在横幅底色上，和菜单栏图标一致，不垫圆角底片
 
         // 主体图标
         let inset = side * 0.15
@@ -102,11 +96,15 @@ enum SkyBadge {
             // 光点钉在事件那一刻：日出贴左侧地平线、日落贴右侧，一眼分得出是哪个
             let dayStart = Calendar.current.startOfDay(for: date)
             let pin = CGFloat(date.timeIntervalSince(dayStart) / (24 * 3600))
-            SunArc.image(width: art.width, height: art.height,
+            // 与菜单栏同款扁长比例（菜单栏 32×14）：在方片里垂直居中放一条扁长条，避免被拉成高拱
+            let arcW = art.width
+            let arcH = arcW * 14.0 / 32.0
+            let arc = CGRect(x: art.minX, y: art.midY - arcH / 2, width: arcW, height: arcH)
+            SunArc.image(width: arc.width, height: arc.height,
                          sunrise: sun.rise, sunset: sun.set, now: date,
                          lit: NSColor(srgbRed: 0.98, green: 0.74, blue: 0.32, alpha: 1),
-                         pin: pin, dot: art.width * 0.075)
-                .draw(in: art, from: .zero, operation: .sourceOver, fraction: 1)
+                         pin: pin, dot: arc.width * 1.6 / 32.0)
+                .draw(in: arc, from: .zero, operation: .sourceOver, fraction: 1)
         case .moonrise, .moonset:
             let phase = Sky.moonPhase(at: date)
             MoonGlyph.image(angle: phase.angle, size: art.width, lit: .white,
