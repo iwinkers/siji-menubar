@@ -45,6 +45,16 @@ enum SkyBadge {
         }
     }
 
+    /// 清掉当前排程用不到的旧缩略图，附件缓存只留这批事件对应的 png
+    static func prune(keepNames: Set<String>) {
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("SijiNotify", isDirectory: true)
+        guard let files = try? FileManager.default.contentsOfDirectory(atPath: dir.path) else { return }
+        for name in files where name.hasSuffix(".png") && !keepNames.contains(name) {
+            try? FileManager.default.removeItem(at: dir.appendingPathComponent(name))
+        }
+    }
+
     /// `--render-sky-badges <dir>` 自检用：把四种图各出一张，浅底深底对照看着挑
     static func renderSheet(to dir: String) -> [String] {
         var made: [String] = []

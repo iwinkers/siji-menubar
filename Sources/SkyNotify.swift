@@ -211,7 +211,9 @@ final class SkyNotify {
             guard Holidays.isKnownName(name) else { return true }
             return !(stamp.count >= 9 && stamp.allSatisfy(\.isNumber))
         }
-        guard identifier.hasPrefix(prefix) else { return false }
+        // UNUserNotificationCenter 的队列/已投递都只含本 App 条目；不带两个现前缀的，
+        // 是更早版本的遗留写法，一律当旧格式清掉
+        guard identifier.hasPrefix(prefix) else { return true }
         let rest = String(identifier.dropFirst(prefix.count))
         guard let dot = rest.lastIndex(of: ".") else { return true }
         let title = String(rest[rest.startIndex ..< dot])
@@ -223,14 +225,15 @@ final class SkyNotify {
     private func schedule() {
         let now = Date()
         let calendar = Calendar.current
-        let requests = buildRequests(now: now, calendar: calendar)
+        let (requests, keepNames) = buildRequests(now: now, calendar: calendar)
         let wanted = Set(requests.map(\.identifier))
         center.getPendingNotificationRequests { pending in
-            // 只摘「自己排的、且这一批里已经没有」的条目。
+            // 摘两类老条目：① 旧格式遗留（含更早版本不带现前缀的写法）；
+            // ② 现前缀但这一批已经不再需要的。队列里只有本 App 条目，不会误删别的 App。
             // 早先是 removeAllPendingNotificationRequests() 全清再排，清和加都是异步的：
             // 两次重排撞在一起时，后一次的清会把前一次刚加上的抹掉，40 条常常只活下来 9 条。
-            let stale = pending.map(\.identifier).filter {
-                ($0.hasPrefix(self.prefix) || $0.hasPrefix(self.festPrefix)) && !wanted.contains($0)
+            let stale = pending.map(\.identifier).filter { id in
+                self.isLegacy(id) || ((id.hasPrefix(self.prefix) || id.hasPrefix(self.festPrefix)) && !wanted.contains(id))
             }
             if !stale.isEmpty {
                 self.center.removePendingNotificationRequests(withIdentifiers: stale)
@@ -250,6 +253,8 @@ final class SkyNotify {
             }
             group.notify(queue: .main) {
                 NSLog("SkyNotify: 排程完成 本批 \(requests.count) 条，新加 \(missing.count) 条")
+                // 清掉当前批用不到的旧缩略图，避免过期 png 一直堆在缓存目录
+                SkyBadge.prune(keepNames: Set(keepNames))
                 self.syncing = false
                 if self.queued {
                     self.queued = false
@@ -264,9 +269,10 @@ final class SkyNotify {
         lunar.hasPrefix("农历") ? lunar : "农历 \(lunar)"
     }
 
-    /// 这一批要排的通知：未来 7 天的天空事件 + 未来一年的节日（开关关着的那类不排）
-    private func buildRequests(now: Date, calendar: Calendar) -> [UNNotificationRequest] {
-        var skyRequests: [UNNotificationRequest] = []
+    /// 这一批要排的通知：未来 7 天的天空事件 + 未来一年的节日（开关关着的那类不排）。
+    /// 返回通知请求，以及这批用到的缩略图文件名（用于清掉过期旧图）。
+    private func buildRequests(now: Date, calendar: Calendar) -> ([UNNotificationRequest], [String]) {
+        var skyPairs: [(request: UNNotificationRequest, png: String)] = []
         var festivalRequests: [UNNotificationRequest] = []
         let time = DateFormatter()
         time.locale = Locale(identifier: "zh_CN")
@@ -276,19 +282,23 @@ final class SkyNotify {
             let content = UNMutableNotificationContent()
             content.title = title
             content.body = "\(time.string(from: date)) · \(Place.shared.spot.name)"
+            let stamp = Int(date.timeIntervalSince1970)
             // 横幅右侧的缩略图：菜单栏里那条太阳高度曲线 / 真实月相
+            var pngName: String?
             if let kind = SkyBadge.Kind.of(title: title),
                let url = SkyBadge.pngURL(kind, at: date),
                let attachment = try? UNNotificationAttachment(
-                   identifier: "\(prefix)\(kind.rawValue).\(Int(date.timeIntervalSince1970))",
+                   identifier: "\(prefix)\(kind.rawValue).\(stamp)",
                    url: url, options: nil) {
                 content.attachments = [attachment]
+                pngName = "\(kind.rawValue)-\(stamp).png"
             }
             // 不响铃：半夜的月落也不该把人叫醒，横幅提醒就够
-            let key = "\(prefix)\(title).\(Int(date.timeIntervalSince1970))"
+            let key = "\(prefix)\(title).\(stamp)"
             let trigger = UNTimeIntervalNotificationTrigger(
                 timeInterval: max(1, date.timeIntervalSinceNow), repeats: false)
-            skyRequests.append(UNNotificationRequest(identifier: key, content: content, trigger: trigger))
+            let request = UNNotificationRequest(identifier: key, content: content, trigger: trigger)
+            if let pngName { skyPairs.append((request, pngName)) }
         }
 
         if festivalEnabled {
@@ -316,15 +326,17 @@ final class SkyNotify {
                 ?? (r.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate()?.timeIntervalSinceNow
                 ?? 0
         }
-        let sky = skyRequests.sorted { timeKey($0) < timeKey($1) }.prefix(Self.maxSky)
+        let sky = skyPairs.sorted { timeKey($0.request) < timeKey($1.request) }.prefix(Self.maxSky)
         let fest = festivalRequests.sorted { timeKey($0) < timeKey($1) }.prefix(Self.maxFestival)
-        if skyRequests.count > Self.maxSky {
-            NSLog("SkyNotify: 天象 \(skyRequests.count) 条，只排最近的 \(Self.maxSky) 条")
+        if skyPairs.count > Self.maxSky {
+            NSLog("SkyNotify: 天象 \(skyPairs.count) 条，只排最近的 \(Self.maxSky) 条")
         }
         if festivalRequests.count > Self.maxFestival {
             NSLog("SkyNotify: 节日 \(festivalRequests.count) 条，只排最近的 \(Self.maxFestival) 条")
         }
-        return Array(sky) + Array(fest)
+        let requests = Array(sky.map(\.request)) + Array(fest)
+        let keepNames = sky.map(\.png)
+        return (requests, keepNames)
     }
 
     /// 未来一年里的节日，统一挪到当天上午 9 点

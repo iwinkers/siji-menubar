@@ -1,7 +1,7 @@
 {
- "version": "1.7.72",
- "notes": "通知横幅太阳高度曲线改为与菜单栏同款扁长比例并居中；缩略图背景改透明，去掉深色圆角底片",
- "url": "https://github.com/iwinkers/siji-menubar/releases/download/v1.7.72/Siji-1.7.72.dmg",
- "mirror": "https://aka.doubaocdn.com/s/i8cnVore7l",
+ "version": "1.7.73",
+ "notes": "重排时清掉旧格式遗留通知与过期缩略图，历史旧通知不再弹出",
+ "url": "https://github.com/iwinkers/siji-menubar/releases/download/v1.7.73/Siji-1.7.73.dmg",
+ "mirror": "https://aka.doubaocdn.com/s/gpE2ULFEgN",
  "date": "2027-01-01"
 }
