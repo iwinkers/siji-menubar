@@ -1789,8 +1789,8 @@ func selftestComplete(to path: String) {
     let id = item.calendarItemIdentifier
     emit("created: \(id)")
 
-    let ok = CalendarBridge.shared.completeReminder(id: id)
-    emit("completeReminder -> \(ok)")
+    let writeResult = CalendarBridge.shared.completeReminder(id: id)
+    emit("completeReminder -> \(writeResult)")
 
     let after = store.calendarItem(withIdentifier: id) as? EKReminder
     emit("isCompleted -> \(String(describing: after?.isCompleted))")

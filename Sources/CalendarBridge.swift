@@ -10,6 +10,13 @@ extension Notification.Name {
     static let sijiCalendarChanged = Notification.Name("sijiCalendarChanged")
 }
 
+/// 提醒事项写回结果：成功 / 找不到实体 / 失败（带原因）
+enum ReminderWriteResult: Equatable {
+    case done
+    case notFound
+    case failed(String)
+}
+
 /// 主 App 这边的日历桥：读系统日历 → 写快照 → 叫小组件重画
 @MainActor
 final class CalendarBridge {
@@ -20,6 +27,18 @@ final class CalendarBridge {
     /// 系统日历 / 提醒事项一改动就重读，连续编辑时靠这个节流
     private var changeObserver: NSObjectProtocol?
     private var changeTimer: Timer?
+    /// 最近一次读到的提醒实体（按 identifier），勾选/撤销时直接取，避免再用 identifier 反查失效
+    private var reminderCache: [String: EKReminder] = [:]
+
+    /// 诊断：把提醒事项读到的信息写盘（覆盖，只留最近一次），便于排查勾选写回失败
+    private func debugReminderDump(_ lines: [String]) {
+        let dir = CalendarSnapshot.supportDirectory
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let file = dir.appendingPathComponent("reminders-debug.txt")
+        let f = DateFormatter(); f.dateFormat = "HH:mm:ss"
+        let body = "[\(f.string(from: Date()))] " + lines.joined(separator: " | ") + "\n"
+        try? body.write(to: file, atomically: true, encoding: .utf8)
+    }
 
     var hasAccess: Bool {
         // 3 = 完整读取（authorized / fullAccess），4 = 只能写入
@@ -46,6 +65,8 @@ final class CalendarBridge {
                     Task { @MainActor in self?.storeChanged() }
                 }
         }
+        // 启动即读一次提醒事项，便于从日志核对授权状态与条数（面板展开前也能看到）
+        Task { @MainActor in _ = await self.todayReminders() }
     }
 
     /// 系统日历／提醒事项变更：节流 1 秒后重读快照并通知页面
@@ -256,7 +277,9 @@ final class CalendarBridge {
     /// 已完成的不要；按时间先后排，没时间的排最前。
     func todayReminders() async -> [TodayReminder] {
         if let demo = Self.demoReminders { return demo }
-        guard hasRemindersAccess else { return [] }
+        let status = EKEventStore.authorizationStatus(for: .reminder).rawValue
+        var debug: [String] = ["auth status=\(status)"]
+        guard hasRemindersAccess else { debugReminderDump(debug); return [] }
         let cal = Calendar.current
         let startOfToday = cal.startOfDay(for: Date())
         let fetched = await withCheckedContinuation { (cont: CheckedContinuation<[EKReminder], Never>) in
@@ -264,14 +287,27 @@ final class CalendarBridge {
                 cont.resume(returning: reminders ?? [])
             }
         }
+        debug.append("fetch total=\(fetched.count)")
         var items: [TodayReminder] = []
+        reminderCache.removeAll()
         for reminder in fetched where !reminder.isCompleted {
             guard let comps = reminder.dueDateComponents, let due = cal.date(from: comps) else { continue }
+            let ident = reminder.calendarItemIdentifier
             let day = cal.startOfDay(for: due)
             let overdue = day < startOfToday
             guard day == startOfToday || overdue else { continue }
             let hasTime = comps.hour != nil || comps.minute != nil
-            items.append(TodayReminder(id: reminder.calendarItemIdentifier,
+            reminderCache[ident] = reminder
+            let attKey = NSSelectorFromString("attachments")
+            let att: Any? = reminder.responds(to: attKey) ? reminder.value(forKey: "attachments") : nil
+            let attDesc: String
+            if let arr = att as? NSArray {
+                attDesc = arr.map { ($0 as? NSObject)?.description ?? String(describing: $0) }.joined(separator: ";")
+            } else {
+                attDesc = String(describing: att)
+            }
+            debug.append("title=\(reminder.title ?? "nil") | list=\(reminder.calendar?.title ?? "nil") | canEdit=\(reminder.calendar?.allowsContentModifications ?? false) | source=\(reminder.calendar?.source.title ?? "nil") | attachments=\(attDesc) | url=\(String(describing: reminder.url)) | notesLen=\(reminder.notes?.count ?? 0) | rec=\((reminder.recurrenceRules ?? []).count) | alarms=\((reminder.alarms ?? []).count)")
+            items.append(TodayReminder(id: ident,
                                        title: (reminder.title?.isEmpty == false ? reminder.title! : "（无标题）"),
                                        listTitle: reminder.calendar?.title ?? "",
                                        due: hasTime ? due : cal.startOfDay(for: due),
@@ -283,6 +319,8 @@ final class CalendarBridge {
                                        notes: Self.flatText(reminder.notes),
                                        colorHex: (reminder.calendar?.color ?? .systemBlue).hexString))
         }
+        debug.append("today items=\(items.count)")
+        debugReminderDump(debug)
         return items.sorted { a, b in
             let da = a.due ?? startOfToday
             let db = b.due ?? startOfToday
@@ -293,23 +331,43 @@ final class CalendarBridge {
 
     /// 点圆圈把提醒标记为已完成，写回系统「提醒事项」
     @discardableResult
-    func completeReminder(id: String) -> Bool {
-        guard let item = store.calendarItem(withIdentifier: id) as? EKReminder else { return false }
-        guard !item.isCompleted else { return true }
+    func completeReminder(id: String) -> ReminderWriteResult {
+        guard let item = reminderCache[id] ?? (store.calendarItem(withIdentifier: id) as? EKReminder) else {
+            debugReminderDump(["勾选失败：找不到实体 \(id)"])
+            return .notFound
+        }
+        guard !item.isCompleted else { return .done }
         item.isCompleted = true
         item.completionDate = Date()
         do {
             try store.save(item, commit: true)
-            return true
+            reminderCache.removeValue(forKey: id)
+            return .done
         } catch {
-            return false
+            let ns = error as NSError
+            debugReminderDump(["勾选保存失败 id=\(id)", "error=\(error.localizedDescription)", "domain=\(ns.domain) code=\(ns.code)", "url=\(String(describing: item.url))", "notesLen=\(item.notes?.count ?? 0)", "rec=\((item.recurrenceRules ?? []).count)"])
+            return .failed(Self.friendlyReminderError(ns))
         }
+    }
+
+    /// 把 EventKit / ReminderKit 的保存错误翻成面板上能直接看懂的话。
+    /// 含附件（图片/文件）的提醒：第三方 App 不在系统提醒事项的私有访问组内，
+    /// 无权读取提醒里挂的附件，保存会被 remindd 拒绝（reminderkit -1000）。
+    private static func friendlyReminderError(_ ns: NSError) -> String {
+        if ns.domain == "com.apple.reminderkit", ns.code == -1000,
+           ns.localizedDescription.contains("attachment") || ns.localizedDescription.contains("file-read-data") {
+            return "这条提醒带有附件，四季无法直接完成，请到系统「提醒事项」里勾选"
+        }
+        return ns.localizedDescription.isEmpty ? "没能保存到系统提醒事项" : ns.localizedDescription
     }
 
     /// 撤销：把刚标记完成的提醒恢复成没做（面板上那 5 秒的「撤销」用）
     @discardableResult
     func uncompleteReminder(id: String) -> Bool {
-        guard let item = store.calendarItem(withIdentifier: id) as? EKReminder else { return false }
+        guard let item = reminderCache[id] ?? (store.calendarItem(withIdentifier: id) as? EKReminder) else {
+            debugReminderDump(["撤销失败：找不到实体 \(id)"])
+            return false
+        }
         guard item.isCompleted else { return true }
         item.isCompleted = false
         item.completionDate = nil
@@ -317,6 +375,8 @@ final class CalendarBridge {
             try store.save(item, commit: true)
             return true
         } catch {
+            let ns = error as NSError
+            debugReminderDump(["撤销保存失败 id=\(id)", "error=\(error.localizedDescription)", "domain=\(ns.domain) code=\(ns.code)"])
             return false
         }
     }

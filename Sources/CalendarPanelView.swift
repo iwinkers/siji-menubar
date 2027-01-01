@@ -21,6 +21,9 @@ struct CalendarPanelView: View {
     @State private var undoID: String?
     @State private var undoTitle = ""
     @State private var undoTimer: Timer?
+    /// 勾选被系统拒掉时的原因提示，几秒后自动收起
+    @State private var completeFailure: String?
+    @State private var failureTimer: Timer?
     /// 点选的那一天；nil 表示就是今天
     @State private var selectedDay: Date?
     /// 日历下面那条「日程／提醒事项」胶囊选了哪一格（记住上次选的，和上面那条主标签一样）
@@ -569,6 +572,15 @@ struct CalendarPanelView: View {
                 .animation(.easeOut(duration: 0.2), value: reminders.map(\.id))
             }
 
+            if let failure = completeFailure {
+                Text(failure)
+                    .font(.system(size: 11.5, design: .rounded))
+                    .foregroundStyle(Color.red.opacity(0.82))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 7)
+                    .transition(.opacity)
+            }
+
             // 刚点掉的条目的撤销入口，5 秒后自己消失
             if undoID != nil {
                 HStack(spacing: 8) {
@@ -662,25 +674,41 @@ struct CalendarPanelView: View {
     }
 
     /// 先本地淡出移除，再写回系统；写失败就重新拉一遍，让它回到列表里。
-    /// 写成功的话底部留 5 秒「撤销」，点错了能救回来（不会写坏系统里的提醒）
+    /// 写成功就把条目淡出、底部留 5 秒「撤销」；被系统拒掉则保留原位并说明原因，不再闪一下弹回
     private func complete(_ reminder: CalendarBridge.TodayReminder) {
         guard !completing.contains(reminder.id) else { return }
         completing.insert(reminder.id)
-        withAnimation(.easeOut(duration: 0.2)) {
-            reminders.removeAll { $0.id == reminder.id }
-        }
-        let ok = CalendarBridge.shared.completeReminder(id: reminder.id)
-        if ok {
+        let result = CalendarBridge.shared.completeReminder(id: reminder.id)
+        completing.remove(reminder.id)
+        switch result {
+        case .done:
+            withAnimation(.easeOut(duration: 0.2)) {
+                reminders.removeAll { $0.id == reminder.id }
+            }
             withAnimation(.easeOut(duration: 0.15)) {
                 undoID = reminder.id
                 undoTitle = reminder.title
             }
             scheduleUndoDismiss()
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + (ok ? 0.6 : 0.05)) {
-            completing.remove(reminder.id)
+        case .notFound:
+            reloadReminders()
+        case .failed(let reason):
+            showCompleteFailure(reason)
             reloadReminders()
         }
+    }
+
+    /// 显示勾选失败原因，几秒后自动收起
+    private func showCompleteFailure(_ reason: String) {
+        failureTimer?.invalidate()
+        withAnimation(.easeOut(duration: 0.15)) { completeFailure = reason }
+        let t = Timer(timeInterval: 5, repeats: false) { _ in
+            Task { @MainActor in
+                withAnimation(.easeOut(duration: 0.15)) { completeFailure = nil }
+            }
+        }
+        RunLoop.main.add(t, forMode: .common)
+        failureTimer = t
     }
 
     /// 5 秒后自动收起「撤销」提示

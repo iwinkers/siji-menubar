@@ -188,15 +188,63 @@ final class SkyNotify {
         }
         syncing = true
         schedule()
-        // 「已投递」列表里若还留着旧格式（🌇 日落、siji.sky.test.* 这些），顺手删掉，
-        // 只留现格式的标题，避免新旧混着排
+        // 「已投递」列表里顺手清掉：① 旧格式（emoji、test、更早写法）；
+        // ② 现格式但事件时刻已过的天象；③ 已经过期的节日。只留当前该看到的。
         center.getDeliveredNotifications { delivered in
-            let stale = delivered.map { $0.request.identifier }.filter { self.isLegacy($0) }
+            let now = Date()
+            var stale: [String] = []
+            var lines: [String] = []
+            for note in delivered {
+                let id = note.request.identifier
+                let (drop, reason) = self.deliverableStale(id, now: now)
+                lines.append("\(drop ? "删" : "留") \(id)（\(reason)）")
+                if drop { stale.append(id) }
+            }
             if !stale.isEmpty {
                 self.center.removeDeliveredNotifications(withIdentifiers: stale)
-                NSLog("SkyNotify: 清掉 \(stale.count) 条旧格式已投递通知 \(stale)")
+                NSLog("SkyNotify: 清掉 \(stale.count) 条过期/旧格式已投递通知 \(stale)")
             }
+            self.dumpDeliveredDebug(lines, removed: stale)
         }
+    }
+
+    /// 判断一条已投递通知是否该从通知中心清掉。返回 (是否删除, 原因)。
+    private func deliverableStale(_ identifier: String, now: Date) -> (Bool, String) {
+        if isLegacy(identifier) { return (true, "旧格式") }
+        guard let stamp = stamp(identifier) else { return (true, "无时间戳") }
+        let eventDate = Date(timeIntervalSince1970: TimeInterval(stamp))
+        if identifier.hasPrefix(prefix) {
+            // 天象：事件时刻过了 30 分钟以上就清，刚触发不久的横幅先留一会儿
+            if now.timeIntervalSince(eventDate) > 1800 { return (true, "天象已过期") }
+            return (false, "天象刚触发")
+        }
+        if identifier.hasPrefix(festPrefix) {
+            // 节日：过了当天 0 点就清
+            let cal = Calendar.current
+            if cal.startOfDay(for: eventDate) < cal.startOfDay(for: now) { return (true, "节日已过期") }
+            return (false, "节日当天")
+        }
+        return (true, "未知前缀")
+    }
+
+    /// 从现格式 identifier 末尾取秒级时间戳。
+    private func stamp(_ identifier: String) -> Int? {
+        guard let dot = identifier.lastIndex(of: ".") else { return nil }
+        let s = String(identifier[identifier.index(after: dot)...])
+        guard s.count >= 9, s.allSatisfy(\.isNumber) else { return nil }
+        return Int(s)
+    }
+
+    /// 诊断：把当前 API 可见的已投递条目逐条记下来，便于核对系统通知中心与 App 视图的差异。
+    private func dumpDeliveredDebug(_ lines: [String], removed: [String]) {
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("SijiNotify", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let file = dir.appendingPathComponent("notify-debug.txt")
+        let f = DateFormatter(); f.dateFormat = "HH:mm:ss"
+        var body = "[\(f.string(from: Date()))] API可见 \(lines.count) 条，删 \(removed.count) 条\n"
+        body += lines.joined(separator: "\n") + "\n"
+        try? body.write(to: file, atomically: true, encoding: .utf8)
     }
 
     /// 只认现格式 `siji.sky.<日出|日落|月出|月落>.<秒级时间戳>`；
