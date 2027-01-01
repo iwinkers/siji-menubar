@@ -276,7 +276,7 @@ final class SkyNotify {
             let content = UNMutableNotificationContent()
             content.title = title
             content.body = "\(time.string(from: date)) · \(Place.shared.spot.name)"
-            // 横幅右侧的缩略图：菜单栏里那颗真实的地球 / 月相，带升落箭头
+            // 横幅右侧的缩略图：菜单栏里那条太阳高度曲线 / 真实月相
             if let kind = SkyBadge.Kind.of(title: title),
                let url = SkyBadge.pngURL(kind, at: date),
                let attachment = try? UNNotificationAttachment(
