@@ -1,7 +1,7 @@
 {
- "version": "1.7.73",
- "notes": "重排时清掉旧格式遗留通知与过期缩略图，历史旧通知不再弹出",
- "url": "https://github.com/iwinkers/siji-menubar/releases/download/v1.7.73/Siji-1.7.73.dmg",
- "mirror": "https://aka.doubaocdn.com/s/gpE2ULFEgN",
+ "version": "1.7.74",
+ "notes": "过期天象与节日的已投递通知随重排自动摘除，旧通知不再堆积；带附件的提醒事项无法在四季内完成时给出明确提示，引导到系统「提醒事项」勾选",
+ "url": "https://github.com/iwinkers/siji-menubar/releases/download/v1.7.74/Siji-1.7.74.dmg",
+ "mirror": "https://github.com/iwinkers/siji-menubar/releases/download/v1.7.74/Siji-1.7.74.dmg",
  "date": "2027-01-01"
 }
