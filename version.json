@@ -1,7 +1,7 @@
 {
- "version": "1.7.75",
- "notes": "修复未授权时定位权限弹窗不触发；单词同步空词表按失败收尾并保留旧词表；更新安装失败时清理残留 DMG；去除单词模型的重复订阅，避免菜单栏重复刷新",
- "url": "https://github.com/iwinkers/siji-menubar/releases/download/v1.7.75/Siji-1.7.75.dmg",
- "mirror": "https://github.com/iwinkers/siji-menubar/releases/download/v1.7.75/Siji-1.7.75.dmg",
+ "version": "1.7.76",
+ "notes": "通知排程按 identifier 主动去重：一批内同名事件只排一条，叠加本地基线避免系统隔离视图漏读时重复添加同名提醒，杜绝同一件事攒出多条待发通知",
+ "url": "https://github.com/iwinkers/siji-menubar/releases/download/v1.7.76/Siji-1.7.76.dmg",
+ "mirror": "https://github.com/iwinkers/siji-menubar/releases/download/v1.7.76/Siji-1.7.76.dmg",
  "date": "2027-01-02"
 }

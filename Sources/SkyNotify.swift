@@ -25,6 +25,14 @@ final class SkyNotify {
     private var syncing = false
     private var queued = false
 
+    /// 上一批已提交进系统队列的 identifier。系统隔离视图有时读不到旧 pending，
+    /// 光靠 API 列表会把同名条目当成缺额重复 add；这份本地基线用于补这个缺口。
+    /// 每轮排程完成后用本批 wanted 全量覆盖，不无限累积。
+    private var baseline: Set<String> {
+        get { Set(defaults.stringArray(forKey: "notify.baseline") ?? []) }
+        set { defaults.set(Array(newValue), forKey: "notify.baseline") }
+    }
+
     private var center: UNUserNotificationCenter { .current() }
     private var defaults: UserDefaults { .standard }
 
@@ -287,7 +295,9 @@ final class SkyNotify {
                 self.center.removePendingNotificationRequests(withIdentifiers: stale)
             }
             let present = Set(pending.map(\.identifier))
-            let missing = requests.filter { !present.contains($0.identifier) }
+            // API 隔离视图可能漏读旧 pending，叠加本地基线：已排过的同名条目不重复 add
+            let already = present.union(self.baseline)
+            let missing = requests.filter { !already.contains($0.identifier) }
             let group = DispatchGroup()
             // 删是异步的、没有回调：先让出来再补，否则新的一批会顶到上限又被丢掉
             DispatchQueue.global().asyncAfter(deadline: .now() + (stale.isEmpty ? 0 : 0.8)) {
@@ -301,6 +311,8 @@ final class SkyNotify {
             }
             group.notify(queue: .main) {
                 NSLog("SkyNotify: 排程完成 本批 \(requests.count) 条，新加 \(missing.count) 条")
+                // 本批即为最新基线：覆盖写回，供下一轮重排时识别已排条目
+                self.baseline = wanted
                 // 清掉当前批用不到的旧缩略图，避免过期 png 一直堆在缓存目录
                 SkyBadge.prune(keepNames: Set(keepNames))
                 self.syncing = false
@@ -374,13 +386,18 @@ final class SkyNotify {
                 ?? (r.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate()?.timeIntervalSinceNow
                 ?? 0
         }
-        let sky = skyPairs.sorted { timeKey($0.request) < timeKey($1.request) }.prefix(Self.maxSky)
-        let fest = festivalRequests.sorted { timeKey($0) < timeKey($1) }.prefix(Self.maxFestival)
-        if skyPairs.count > Self.maxSky {
-            NSLog("SkyNotify: 天象 \(skyPairs.count) 条，只排最近的 \(Self.maxSky) 条")
+        // 一批内先按 identifier 保序去重，避免同一条事件生成两条请求
+        var seenSky = Set<String>()
+        let uniqueSky = skyPairs.filter { seenSky.insert($0.request.identifier).inserted }
+        var seenFest = Set<String>()
+        let uniqueFest = festivalRequests.filter { seenFest.insert($0.identifier).inserted }
+        let sky = uniqueSky.sorted { timeKey($0.request) < timeKey($1.request) }.prefix(Self.maxSky)
+        let fest = uniqueFest.sorted { timeKey($0) < timeKey($1) }.prefix(Self.maxFestival)
+        if uniqueSky.count > Self.maxSky {
+            NSLog("SkyNotify: 天象 \(uniqueSky.count) 条，只排最近的 \(Self.maxSky) 条")
         }
-        if festivalRequests.count > Self.maxFestival {
-            NSLog("SkyNotify: 节日 \(festivalRequests.count) 条，只排最近的 \(Self.maxFestival) 条")
+        if uniqueFest.count > Self.maxFestival {
+            NSLog("SkyNotify: 节日 \(uniqueFest.count) 条，只排最近的 \(Self.maxFestival) 条")
         }
         let requests = Array(sky.map(\.request)) + Array(fest)
         let keepNames = sky.map(\.png)
