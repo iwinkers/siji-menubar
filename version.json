@@ -1,7 +1,7 @@
 {
- "version": "1.7.74",
- "notes": "过期天象与节日的已投递通知随重排自动摘除，旧通知不再堆积；带附件的提醒事项无法在四季内完成时给出明确提示，引导到系统「提醒事项」勾选",
- "url": "https://github.com/iwinkers/siji-menubar/releases/download/v1.7.74/Siji-1.7.74.dmg",
- "mirror": "https://github.com/iwinkers/siji-menubar/releases/download/v1.7.74/Siji-1.7.74.dmg",
- "date": "2027-01-01"
+ "version": "1.7.75",
+ "notes": "修复未授权时定位权限弹窗不触发；单词同步空词表按失败收尾并保留旧词表；更新安装失败时清理残留 DMG；去除单词模型的重复订阅，避免菜单栏重复刷新",
+ "url": "https://github.com/iwinkers/siji-menubar/releases/download/v1.7.75/Siji-1.7.75.dmg",
+ "mirror": "https://github.com/iwinkers/siji-menubar/releases/download/v1.7.75/Siji-1.7.75.dmg",
+ "date": "2027-01-02"
 }

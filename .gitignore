@@ -1,4 +1,6 @@
 build/
+stage/
 Siji.xcodeproj/
 *.xcuserstate
 .DS_Store
+*.dmg

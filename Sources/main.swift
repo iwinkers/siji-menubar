@@ -145,7 +145,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         // 单词：启动后台静默同步一次（当天没同步过才动）
         words.syncIfNeededAtLaunch()
 
-        wireWords()
+        // 单词模型订阅已在 init 的 wireWords() 挂好，这里不要重复再挂一次
 
         // 每次启动写一份最新的两周快照给小组件。
         // 自检（--render-* / --widget-check / --notify-* 等）不碰日历：

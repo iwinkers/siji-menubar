@@ -54,7 +54,8 @@ final class Place: NSObject, ObservableObject, CLLocationManagerDelegate {
     func refresh() {
         started = true
         status = manager.authorizationStatus
-        if spot == nil && status == .notDetermined {
+        // 还没拿到设备定位（兜底/默认值 fromDevice=false）且系统尚未授权时，才申请一次定位权限
+        if !spot.fromDevice && status == .notDetermined {
             manager.requestWhenInUseAuthorization()
             return
         }

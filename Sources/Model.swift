@@ -646,6 +646,9 @@ final class AppModel: ObservableObject {
     /// 挂载 DMG，把新包 ditto 到临时目录再整体替换；任何一步失败都回滚旧包
     nonisolated private static func install(dmg: URL, into dest: URL) -> Bool {
         let fm = FileManager.default
+        var succeeded = false
+        // 任一步失败都清掉缓存里的安装包，避免下次同名覆盖前残留旧 DMG
+        defer { if !succeeded { try? fm.removeItem(at: dmg) } }
         let mount = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("jieqi-mnt")
         try? fm.removeItem(at: mount)
         try? fm.createDirectory(at: mount, withIntermediateDirectories: true)
@@ -692,6 +695,7 @@ final class AppModel: ObservableObject {
         try? fm.removeItem(at: dmg)
         // 万一这份 DMG 是浏览器下载的，包里会带隔离标记，装完就打不开：顺手清掉
         _ = run("/usr/bin/xattr", ["-dr", "com.apple.quarantine", dest.path])
+        succeeded = true
         return true
     }
 

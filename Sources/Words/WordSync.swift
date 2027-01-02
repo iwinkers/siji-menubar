@@ -127,6 +127,8 @@ final class SyncManager: NSObject, WKNavigationDelegate {
                                 ec: (d["cn"] as? String))
                 }
                 if words.isEmpty {
+                    // 页面返回了但词表为空：按失败收尾，保留本地旧词表，别一直轮询到超时
+                    self.finish(.failure(SyncError("今日词表为空，保留上次词表")))
                     return
                 }
                 self.finish(.success(words))
